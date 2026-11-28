@@ -323,9 +323,9 @@ describe('Classroom Hub — Personal Academic Assistant Notification Overhaul (2
       examRepository.saveToCache(email, sciExams, manualExams, null);
 
       // Verify DiscordService.buildExamsEmbed & NotificationService.buildExamsHtml also deduplicate merged exams!
-      const digestEmbed = DiscordService.buildExamsEmbed(email, false);
+      const digestEmbed = DiscordService.buildExamsEmbed(email, false, now);
       expect(digestEmbed.fields.filter((f) => f.name.includes('Algorithms'))).toHaveLength(1);
-      const emailHtml = NotificationService.buildExamsHtml(email, false);
+      const emailHtml = NotificationService.buildExamsHtml(email, false, now);
       expect((emailHtml.match(/Algorithms/g) || []).length).toBeGreaterThanOrEqual(1);
 
       await NotificationService.evaluateNotifications('tok', email, [], [], [], {

@@ -249,21 +249,24 @@ export class NotificationService {
   /**
    * Generates Upcoming Exams HTML table for Gmail digests using canonical `getMergedExams()`.
    */
-  static buildExamsHtml(toEmail, isWeeklyDigest = false) {
+  static buildExamsHtml(toEmail, isWeeklyDigest = false, now = new Date()) {
     if (!toEmail) return '';
     const emailKey = toEmail.toLowerCase().trim();
 
     try {
       const cachedRes = examRepository.getCachedExams(emailKey);
       if (!cachedRes.success || !cachedRes.data) return '';
+
+      const today = new Date(now);
+      today.setHours(0, 0, 0, 0);
+      const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
       const exams = getMergedExams(
         cachedRes.data.exams || [],
-        cachedRes.data.manualExams || []
+        cachedRes.data.manualExams || [],
+        { todayIso }
       );
       if (exams.length === 0) return '';
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
 
       const upcomingExams = exams.filter((exam) => {
         const parsedDate = parseExamDate(exam.rawIsoDate || exam.date);
@@ -596,19 +599,19 @@ export class NotificationService {
         return true;
       });
 
-      const hasUpcomingExams = Boolean(
-        alertSettings.includeExams && DiscordService.buildExamsEmbed(toEmail, false)
+      const includeExams = Boolean(
+        alertSettings.includeExams || alertSettings.examCountdownEnabled
       );
-      if (todoTasks.length === 0 && !hasUpcomingExams) {
-        throw new Error('You have no pending assignments or upcoming exams to digest!');
-      }
 
       const payload = DiscordService.buildDigestPayload({
         title: 'Pending Assignments Digest',
-        description: 'Here is a summary of all your currently unfinished coursework in Classroom Hub.',
+        description:
+          todoTasks.length > 0
+            ? 'Here is a summary of all your currently unfinished coursework in Classroom Hub.'
+            : 'All active courses are caught up — you have 0 pending assignments right now.',
         tasks: todoTasks,
         toEmail,
-        includeExams: Boolean(alertSettings.includeExams),
+        includeExams,
         isWeeklyDigest: false
       });
 

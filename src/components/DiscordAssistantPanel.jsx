@@ -936,6 +936,7 @@ export default function DiscordAssistantPanel({
             selectedMode={previewMode}
             onSelectMode={setPreviewMode}
             alertSettings={alertSettings}
+            hiddenCourseIds={hiddenCourseIds}
             currentAssignments={currentAssignments}
             currentSchedule={currentSchedule}
             mergedExams={mergedExams}

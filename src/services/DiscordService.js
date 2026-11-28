@@ -240,21 +240,24 @@ export class DiscordService {
   /**
    * Builds a Discord Embed for upcoming exams from cached examRepository data.
    */
-  static buildExamsEmbed(toEmail, isWeeklyDigest = false) {
+  static buildExamsEmbed(toEmail, isWeeklyDigest = false, now = new Date()) {
     if (!toEmail) return null;
     const emailKey = toEmail.toLowerCase().trim();
 
     try {
       const cachedRes = examRepository.getCachedExams(emailKey);
       if (!cachedRes.success || !cachedRes.data) return null;
+
+      const today = new Date(now);
+      today.setHours(0, 0, 0, 0);
+      const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
       const exams = getMergedExams(
         cachedRes.data.exams || [],
-        cachedRes.data.manualExams || []
+        cachedRes.data.manualExams || [],
+        { todayIso }
       );
       if (exams.length === 0) return null;
-
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
 
       const upcomingExams = exams.filter(exam => {
         const parsedDate = parseExamDate(exam.rawIsoDate || exam.date);

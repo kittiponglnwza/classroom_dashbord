@@ -37,6 +37,7 @@ export default function DiscordLivePreview({
   selectedMode = 'morning',
   onSelectMode,
   alertSettings = {},
+  hiddenCourseIds = [],
   currentAssignments = [],
   currentSchedule = [],
   mergedExams = [],
@@ -52,8 +53,13 @@ export default function DiscordLivePreview({
   const isAnyBusy = Boolean(busyAction);
 
   const previewEmbed = useMemo(() => {
+    const hiddenSet = new Set((Array.isArray(hiddenCourseIds) ? hiddenCourseIds : []).map(String));
     const activeTasks = (Array.isArray(currentAssignments) ? currentAssignments : []).filter(
-      (a) => a && a.status !== 'done' && a.status !== 'read'
+      (a) =>
+        a &&
+        a.status !== 'done' &&
+        a.status !== 'read' &&
+        (!a.courseId || !hiddenSet.has(String(a.courseId)))
     );
     const activeClasses = (Array.isArray(currentSchedule) ? currentSchedule : []).filter(
       (c) => c && !c.deletedAt
@@ -170,7 +176,7 @@ export default function DiscordLivePreview({
       ],
       footer: `Classroom Hub · Daily ${morningTime} · ${tz}`
     };
-  }, [selectedMode, currentAssignments, currentSchedule, mergedExams, alertSettings, isTh]);
+  }, [selectedMode, currentAssignments, currentSchedule, mergedExams, alertSettings, hiddenCourseIds, isTh]);
 
   return (
     <div className="rounded-2xl bg-[#141821] border border-[var(--border-strong)] overflow-hidden flex flex-col shadow-[inset_0_1px_0_rgba(238,240,245,0.05)]">
