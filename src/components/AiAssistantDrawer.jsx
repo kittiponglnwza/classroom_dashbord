@@ -9,7 +9,6 @@ import {
   ChevronLeft,
   Paperclip,
   FileText,
-  FolderOpen,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
@@ -17,7 +16,6 @@ import { useClassroom } from '../contexts/ClassroomContext';
 import { useClassroomUI } from '../contexts/ClassroomUIContext';
 import { examRepository } from '../repositories/examRepository';
 import { buildWorkspaceSnapshot, sendGeminiMessage } from '../services/api/geminiApi';
-import { extractDriveFileId } from '../services/ClassroomService';
 
 const MAX_ATTACHMENTS = 3;
 const MAX_FILE_BYTES = 2.2 * 1024 * 1024;
@@ -235,8 +233,6 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
-  const [pendingDriveFiles, setPendingDriveFiles] = useState([]);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [needsDriveReconnect, setNeedsDriveReconnect] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -249,37 +245,6 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   const fileInputRef = useRef(null);
 
   const activeEmail = (profile?.email || '').toLowerCase().trim();
-
-  const availableClassroomFiles = useMemo(() => {
-    const items = [];
-    const seen = new Set();
-    const sources = [
-      ...visibleAssignments.filter((a) => a && a.status !== 'done').map((a) => ({ ...a, sourceKind: 'assignment' })),
-      ...visibleResources.slice(0, 15).map((r) => ({ ...r, sourceKind: 'resource' })),
-    ];
-
-    for (const src of sources) {
-      const attList = Array.isArray(src?.attachments) ? src.attachments : [];
-      for (const att of attList) {
-        if (!att?.name) continue;
-        const link = String(att.link || att.url || '').trim();
-        const driveFileId = String(att.driveFileId || extractDriveFileId(link) || '').trim();
-        const key = driveFileId ? `drive:${driveFileId}` : link ? `link:${link}` : `name:${src.id}:${att.name}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        items.push({
-          id: `cfile-${items.length}-${src.id || 'item'}`,
-          name: att.name,
-          link,
-          driveFileId,
-          course: src.course || src.courseCode || '',
-          sourceTitle: src.title || '',
-          type: att.size || att.type || 'Google Drive File',
-        });
-      }
-    }
-    return items.slice(0, 20);
-  }, [visibleAssignments, visibleResources]);
 
   const cachedExams = useMemo(() => {
     const res = examRepository.getCachedExams(activeEmail);
@@ -391,41 +356,10 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     handleStopRequest();
     setMessages([]);
     setPendingFiles([]);
-    setPendingDriveFiles([]);
-    setIsPickerOpen(false);
     setNeedsDriveReconnect(false);
     setLastInteractionId(null);
     setErrorBanner('');
   }, [handleStopRequest]);
-
-  const totalPendingCount = pendingFiles.length + pendingDriveFiles.length;
-
-  const handleSelectClassroomFile = useCallback(
-    (cfile) => {
-      setErrorBanner('');
-      if (totalPendingCount >= MAX_ATTACHMENTS) {
-        setErrorBanner(
-          lang === 'en'
-            ? `You can attach up to ${MAX_ATTACHMENTS} files per message.`
-            : `แนบไฟล์ได้สูงสุด ${MAX_ATTACHMENTS} ไฟล์ต่อข้อความ`
-        );
-        setIsPickerOpen(false);
-        return;
-      }
-      setPendingDriveFiles((prev) => {
-        if (prev.some((p) => p.id === cfile.id || (cfile.driveFileId && p.driveFileId === cfile.driveFileId))) {
-          return prev;
-        }
-        return [...prev, cfile].slice(0, MAX_ATTACHMENTS - pendingFiles.length);
-      });
-      setIsPickerOpen(false);
-    },
-    [totalPendingCount, pendingFiles.length, lang]
-  );
-
-  const handleRemovePendingDriveFile = (id) => {
-    setPendingDriveFiles((prev) => prev.filter((item) => item.id !== id));
-  };
 
   const processSelectedFiles = useCallback(
     async (fileList) => {
@@ -517,11 +451,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       const isOverride = typeof overridePrompt === 'string';
       const textToSend = isOverride ? overridePrompt.trim() : inputValue.trim();
       const filesToSend = isOverride ? [] : pendingFiles;
-      const driveFilesToSend = Array.isArray(overrideDriveFiles)
-        ? overrideDriveFiles
-        : isOverride
-          ? []
-          : pendingDriveFiles;
+      const driveFilesToSend = Array.isArray(overrideDriveFiles) ? overrideDriveFiles : [];
 
       if ((!textToSend && filesToSend.length === 0 && driveFilesToSend.length === 0) || isLoading) return;
 
@@ -535,11 +465,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       }
 
       setErrorBanner('');
-      setIsPickerOpen(false);
       if (!isOverride) {
         setInputValue('');
         setPendingFiles([]);
-        setPendingDriveFiles([]);
       }
 
       const nowTs = Date.now();
@@ -624,7 +552,6 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     [
       inputValue,
       pendingFiles,
-      pendingDriveFiles,
       isLoading,
       isLoggedIn,
       lang,
@@ -721,7 +648,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   }
 
   const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
-  const canSendNow = Boolean(inputValue.trim() || pendingFiles.length > 0 || pendingDriveFiles.length > 0) && !isLoading;
+  const canSendNow = Boolean(inputValue.trim() || pendingFiles.length > 0) && !isLoading;
 
   return (
     <section
@@ -1027,46 +954,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           data-testid="assistant-file-input"
         />
 
-        {isPickerOpen && availableClassroomFiles.length > 0 && (
-          <div
-            data-testid="classroom-files-picker"
-            className="rounded-2xl bg-[#1A1F2C] border border-white/[0.14] shadow-xl p-2 max-h-48 overflow-y-auto space-y-1"
-          >
-            <div className="px-2 py-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-              <span>
-                {lang === 'en'
-                  ? 'Select a Classroom file for AI to read'
-                  : 'เลือกไฟล์แนบจากงานใน Classroom ให้ AI อ่าน'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsPickerOpen(false)}
-                className="text-[var(--text-secondary)] hover:text-white cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            </div>
-            {availableClassroomFiles.map((cfile) => (
-              <button
-                key={cfile.id}
-                type="button"
-                onClick={() => handleSelectClassroomFile(cfile)}
-                className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] flex items-center gap-2.5 transition-colors cursor-pointer"
-              >
-                <FileText size={15} strokeWidth={1.75} className="text-[#7CC4FA] shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-white truncate">{cfile.name}</p>
-                  <p className="text-[10.5px] text-[var(--text-muted)] truncate">
-                    {cfile.sourceTitle}
-                    {cfile.course ? ` · ${cfile.course}` : ''}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {(pendingFiles.length > 0 || pendingDriveFiles.length > 0) && (
+        {pendingFiles.length > 0 && (
           <div
             data-testid="pending-attachments-tray"
             className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 px-1"
@@ -1098,38 +986,13 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                 </button>
               </div>
             ))}
-
-            {pendingDriveFiles.map((df) => (
-              <div
-                key={df.id}
-                className="relative group shrink-0 rounded-xl bg-[#1E2330] border border-[#0084FF]/40 overflow-hidden"
-              >
-                <div className="h-14 px-3 pr-7 flex items-center gap-2 max-w-[190px]">
-                  <FileText size={16} strokeWidth={1.75} className="text-[#7CC4FA] shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs text-white truncate">{df.name}</p>
-                    <p className="text-[10px] text-[#7CC4FA] truncate">
-                      {lang === 'en' ? 'Classroom / Drive' : 'ไฟล์จาก Classroom'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemovePendingDriveFile(df.id)}
-                  aria-label={lang === 'en' ? `Remove ${df.name}` : `ลบไฟล์ ${df.name}`}
-                  className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center cursor-pointer"
-                >
-                  <X size={12} strokeWidth={2} />
-                </button>
-              </div>
-            ))}
           </div>
         )}
 
         <div className="flex items-end gap-1.5 rounded-[24px] bg-[#1E2330] border border-white/[0.10] focus-within:border-white/[0.22] pl-2 pr-1.5 py-1.5 transition-colors">
           <button
             type="button"
-            disabled={isLoading || totalPendingCount >= MAX_ATTACHMENTS}
+            disabled={isLoading || pendingFiles.length >= MAX_ATTACHMENTS}
             onClick={() => fileInputRef.current?.click()}
             title={
               lang === 'en'
@@ -1141,30 +1004,6 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           >
             <Paperclip size={16} strokeWidth={1.75} />
           </button>
-
-          {availableClassroomFiles.length > 0 && (
-            <button
-              type="button"
-              data-testid="assistant-classroom-files-btn"
-              disabled={isLoading || totalPendingCount >= MAX_ATTACHMENTS}
-              onClick={() => setIsPickerOpen((prev) => !prev)}
-              title={
-                lang === 'en'
-                  ? 'Read attached file from Google Classroom / Drive'
-                  : 'เลือกอ่านไฟล์แนบจากงานใน Google Classroom / Drive'
-              }
-              aria-label={
-                lang === 'en'
-                  ? 'Pick file from Classroom'
-                  : 'เลือกไฟล์แนบจาก Classroom'
-              }
-              className={`w-8 h-8 rounded-full hover:bg-white/10 disabled:opacity-35 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF] ${
-                isPickerOpen ? 'text-[#7CC4FA] bg-white/10' : 'text-[var(--text-secondary)] hover:text-white'
-              }`}
-            >
-              <FolderOpen size={16} strokeWidth={1.75} />
-            </button>
-          )}
 
           <textarea
             ref={inputRef}
