@@ -8,7 +8,8 @@ export default function CloudScriptPanel({
   onToggleEmbedWebhook,
   deliveryAuthority = 'browser',
   onSelectAuthority,
-  generatedAppsScript = ''
+  generatedAppsScript = '',
+  getAppsScript
 }) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(null);
@@ -20,11 +21,14 @@ export default function CloudScriptPanel({
 
   const handleCopy = async () => {
     try {
+      const scriptText =
+        typeof getAppsScript === 'function' ? await getAppsScript() : generatedAppsScript;
+      if (!scriptText) return;
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(generatedAppsScript);
+        await navigator.clipboard.writeText(scriptText);
       } else {
         const tempArea = document.createElement('textarea');
-        tempArea.value = generatedAppsScript;
+        tempArea.value = scriptText;
         document.body.appendChild(tempArea);
         tempArea.select();
         document.execCommand('copy');

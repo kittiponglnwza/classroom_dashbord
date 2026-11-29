@@ -1,13 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense, useCallback } from 'react';
 import { useLocation, useInRouterContext } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderBar from './HeaderBar';
 import MobileBottomNav from './MobileBottomNav';
-import AiAssistantDrawer from './AiAssistantDrawer';
 import { X, MessageCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
+
+const AiAssistantDrawer = lazy(() => import('./AiAssistantDrawer'));
 
 function RouteFocusSync({ mainRef }) {
   const location = useLocation();
@@ -29,6 +30,8 @@ function RouteFocusSync({ mainRef }) {
 export default function Layout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantMounted, setAssistantMounted] = useState(false);
+  const [pendingAssistantDetail, setPendingAssistantDetail] = useState(null);
   const { profile = {} } = useAuth() || {};
   const { lang = 'th' } = useSettings() || {};
   const activeAccountKey = String(profile?.email || '').toLowerCase().trim() || 'guest';
@@ -36,17 +39,31 @@ export default function Layout({ children }) {
   const mobileDrawerRef = useRef(null);
   const mainRef = useRef(null);
 
+  const openAssistant = useCallback((detail = null) => {
+    setAssistantMounted((alreadyMounted) => {
+      if (!alreadyMounted && detail) {
+        setPendingAssistantDetail(detail);
+      }
+      return true;
+    });
+    setAssistantOpen(true);
+  }, []);
+
+  const clearPendingAssistantDetail = useCallback(() => {
+    setPendingAssistantDetail(null);
+  }, []);
+
   useDialogFocusTrap(mobileMenuOpen, mobileDrawerRef, {
     onClose: () => setMobileMenuOpen(false),
   });
 
   useEffect(() => {
-    const handleOpenAssistantEvent = () => {
-      setAssistantOpen(true);
+    const handleOpenAssistantEvent = (event) => {
+      openAssistant(event?.detail || null);
     };
     window.addEventListener('classroom_hub_open_assistant', handleOpenAssistantEvent);
     return () => window.removeEventListener('classroom_hub_open_assistant', handleOpenAssistantEvent);
-  }, []);
+  }, [openAssistant]);
 
   return (
     <div className="flex h-screen h-dvh w-full overflow-hidden bg-[var(--app-bg)] text-[var(--text-primary)]">
@@ -91,7 +108,7 @@ export default function Layout({ children }) {
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <HeaderBar
           setMobileMenuOpen={setMobileMenuOpen}
-          onOpenAssistant={() => setAssistantOpen(true)}
+          onOpenAssistant={() => openAssistant()}
         />
 
         <main
@@ -110,7 +127,7 @@ export default function Layout({ children }) {
         <button
           type="button"
           data-testid="floating-assistant-trigger"
-          onClick={() => setAssistantOpen(true)}
+          onClick={() => openAssistant()}
           aria-label={lang === 'en' ? 'Open Study Assistant chat' : 'เปิดแชทผู้ช่วยวางแผนการเรียน'}
           className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4.5rem))] md:bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] right-4 md:right-6 z-40 h-12 pl-2 pr-4 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border border-[var(--border-strong)] shadow-[0_8px_28px_rgba(0,0,0,0.45)] text-[var(--text-heading)] flex items-center gap-2.5 transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
         >
@@ -124,11 +141,17 @@ export default function Layout({ children }) {
         </button>
       )}
 
-      <AiAssistantDrawer
-        key={activeAccountKey}
-        isOpen={assistantOpen}
-        onClose={() => setAssistantOpen(false)}
-      />
+      {assistantMounted && (
+        <Suspense fallback={null}>
+          <AiAssistantDrawer
+            key={activeAccountKey}
+            isOpen={assistantOpen}
+            onClose={() => setAssistantOpen(false)}
+            initialOpenDetail={pendingAssistantDetail}
+            onConsumeInitialOpenDetail={clearPendingAssistantDetail}
+          />
+        </Suspense>
+      )}
 
       <MobileBottomNav onOpenMenu={() => setMobileMenuOpen(true)} />
     </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId, useMemo } from 'react';
+import { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   User,
@@ -28,7 +28,6 @@ import { DiscordService } from '../services/DiscordService';
 import { getHiddenCourses, getAssignments, getSchedule, getResources } from '../utils/storage';
 import { examRepository } from '../repositories/examRepository';
 import { getMergedExams } from '../utils/examMerger';
-import { getAppsScriptTemplate } from '../utils/appsScriptTemplate';
 import { decodeKmutnbStudentId } from '../utils/kmutnbStudentId';
 import { resolveAccountContext } from '../utils/accountMode';
 import { computeAcademicSummary } from '../utils/academicUtils';
@@ -296,50 +295,49 @@ export default function Settings() {
     timersRef.current.push(id);
   };
 
-  const generatedAppsScript = useMemo(
-    () =>
-      getAppsScriptTemplate(hiddenCourseIds, {
-        discordWebhookUrl: alertSettings.discordWebhookUrl || '',
-        embedWebhook: Boolean(alertSettings.embedWebhookInScript),
-        enableDiscord: true,
-        enableEmail: false,
-        notifyNewPosts: Boolean(alertSettings.newPosts ?? true),
-        notifyNewAssignments: Boolean(alertSettings.newAssignments ?? true),
-        notifyNewAnnouncements: Boolean(alertSettings.newAnnouncements ?? true),
-        notifyNewMaterials: Boolean(alertSettings.newMaterials ?? true),
-        due7Days: Boolean(alertSettings.due7Days ?? true),
-        due3Days: Boolean(alertSettings.due3Days ?? true),
-        due1Day: Boolean(alertSettings.due1Day ?? true),
-        dueToday: Boolean(alertSettings.dueToday ?? true),
-        overdue1Day: Boolean(alertSettings.overdue1Day ?? true),
-        morningBriefingEnabled: Boolean(alertSettings.morningBriefingEnabled ?? true),
-        morningBriefingTime: alertSettings.morningBriefingTime || '07:00',
-        morningBriefingSendOnFreeDays: Boolean(alertSettings.morningBriefingSendOnFreeDays ?? true),
-        classReminderEnabled: Boolean(alertSettings.classReminderEnabled ?? false),
-        classReminderLeadMinutes: Number(alertSettings.classReminderLeadMinutes ?? 30),
-        classReminderFinal5m: Boolean(alertSettings.classReminderFinal5m ?? false),
-        examCountdownEnabled: Boolean(alertSettings.examCountdownEnabled ?? true),
-        exam7Days: Boolean(alertSettings.exam7Days ?? true),
-        exam3Days: Boolean(alertSettings.exam3Days ?? true),
-        exam1Day: Boolean(alertSettings.exam1Day ?? true),
-        examToday: Boolean(alertSettings.examToday ?? true),
-        dailyDigestEnabled: Boolean(alertSettings.dailyDigestEnabled ?? false),
-        dailyDigestTime: alertSettings.dailyDigestTime || '20:00',
-        sundayDigest: Boolean(alertSettings.sundayDigest ?? true),
-        weeklyDigestDay: alertSettings.weeklyDigestDay || 'sun',
-        weeklyDigestTime: alertSettings.weeklyDigestTime || '18:00',
-        quietHoursEnabled: Boolean(alertSettings.quietHoursEnabled ?? false),
-        quietHoursStart: alertSettings.quietHoursStart || '22:00',
-        quietHoursEnd: alertSettings.quietHoursEnd || '06:30',
-        quietHoursAllowCritical: Boolean(alertSettings.quietHoursAllowCritical ?? true),
-        minPriority: alertSettings.minPriority || 'P3',
-        timezone: alertSettings.timezone || 'Asia/Bangkok',
-        maxRetries: alertSettings.maxRetries ?? 2,
-        schedule: currentSchedule,
-        mergedExams
-      }),
-    [hiddenCourseIds, alertSettings, currentSchedule, mergedExams]
-  );
+  const getAppsScript = useCallback(async () => {
+    const { getAppsScriptTemplate } = await import('../utils/appsScriptTemplate');
+    return getAppsScriptTemplate(hiddenCourseIds, {
+      discordWebhookUrl: alertSettings.discordWebhookUrl || '',
+      embedWebhook: Boolean(alertSettings.embedWebhookInScript),
+      enableDiscord: true,
+      enableEmail: false,
+      notifyNewPosts: Boolean(alertSettings.newPosts ?? true),
+      notifyNewAssignments: Boolean(alertSettings.newAssignments ?? true),
+      notifyNewAnnouncements: Boolean(alertSettings.newAnnouncements ?? true),
+      notifyNewMaterials: Boolean(alertSettings.newMaterials ?? true),
+      due7Days: Boolean(alertSettings.due7Days ?? true),
+      due3Days: Boolean(alertSettings.due3Days ?? true),
+      due1Day: Boolean(alertSettings.due1Day ?? true),
+      dueToday: Boolean(alertSettings.dueToday ?? true),
+      overdue1Day: Boolean(alertSettings.overdue1Day ?? true),
+      morningBriefingEnabled: Boolean(alertSettings.morningBriefingEnabled ?? true),
+      morningBriefingTime: alertSettings.morningBriefingTime || '07:00',
+      morningBriefingSendOnFreeDays: Boolean(alertSettings.morningBriefingSendOnFreeDays ?? true),
+      classReminderEnabled: Boolean(alertSettings.classReminderEnabled ?? false),
+      classReminderLeadMinutes: Number(alertSettings.classReminderLeadMinutes ?? 30),
+      classReminderFinal5m: Boolean(alertSettings.classReminderFinal5m ?? false),
+      examCountdownEnabled: Boolean(alertSettings.examCountdownEnabled ?? true),
+      exam7Days: Boolean(alertSettings.exam7Days ?? true),
+      exam3Days: Boolean(alertSettings.exam3Days ?? true),
+      exam1Day: Boolean(alertSettings.exam1Day ?? true),
+      examToday: Boolean(alertSettings.examToday ?? true),
+      dailyDigestEnabled: Boolean(alertSettings.dailyDigestEnabled ?? false),
+      dailyDigestTime: alertSettings.dailyDigestTime || '20:00',
+      sundayDigest: Boolean(alertSettings.sundayDigest ?? true),
+      weeklyDigestDay: alertSettings.weeklyDigestDay || 'sun',
+      weeklyDigestTime: alertSettings.weeklyDigestTime || '18:00',
+      quietHoursEnabled: Boolean(alertSettings.quietHoursEnabled ?? false),
+      quietHoursStart: alertSettings.quietHoursStart || '22:00',
+      quietHoursEnd: alertSettings.quietHoursEnd || '06:30',
+      quietHoursAllowCritical: Boolean(alertSettings.quietHoursAllowCritical ?? true),
+      minPriority: alertSettings.minPriority || 'P3',
+      timezone: alertSettings.timezone || 'Asia/Bangkok',
+      maxRetries: alertSettings.maxRetries ?? 2,
+      schedule: currentSchedule,
+      mergedExams
+    });
+  }, [hiddenCourseIds, alertSettings, currentSchedule, mergedExams]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -994,7 +992,7 @@ export default function Settings() {
               currentAssignments={currentAssignments}
               currentSchedule={currentSchedule}
               currentResources={currentResources}
-              generatedAppsScript={generatedAppsScript}
+              getAppsScript={getAppsScript}
               handleToggleSetting={handleToggleSetting}
               handleUpdateSetting={handleUpdateSetting}
               handleTimeChange={handleTimeChange}

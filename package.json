@@ -18,10 +18,12 @@
     "*.{js,jsx}": [
       "eslint --fix",
       "vitest related --run"
+    ],
+    "*.{ts,tsx}": [
+      "vitest related --run"
     ]
   },
   "dependencies": {
-    "@google/genai": "^3.6.1",
     "@vercel/analytics": "^2.0.1",
     "lucide-react": "^1.21.0",
     "react": "^19.2.7",

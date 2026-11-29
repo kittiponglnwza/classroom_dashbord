@@ -108,6 +108,7 @@ export default function DiscordAssistantPanel({
   currentSchedule = [],
   currentResources = [],
   generatedAppsScript = '',
+  getAppsScript,
   handleToggleSetting,
   handleUpdateSetting,
   handleTimeChange,
@@ -925,6 +926,7 @@ export default function DiscordAssistantPanel({
                         deliveryAuthority={alertSettings.deliveryAuthority || 'browser'}
                         onSelectAuthority={(val) => handleUpdateSetting?.('deliveryAuthority', val)}
                         generatedAppsScript={generatedAppsScript}
+                        getAppsScript={getAppsScript}
                       />
                     </div>
                   )}

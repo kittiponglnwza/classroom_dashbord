@@ -136,7 +136,7 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     const floatingBtn = screen.getByTestId('floating-assistant-trigger');
     fireEvent.click(floatingBtn);
 
-    const dialog = screen.getByRole('dialog', { name: 'ผู้ช่วยวางแผนการเรียน' });
+    const dialog = await screen.findByRole('dialog', { name: 'ผู้ช่วยวางแผนการเรียน' });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent('งานค้าง 1 · ตารางเรียน 1 · สอบ 0');
 
@@ -183,7 +183,7 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     renderWithLayout('th');
     fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
 
-    const input = screen.getByPlaceholderText('ถามเกี่ยวกับการบ้าน ตารางเรียน หรือวันสอบ');
+    const input = await screen.findByPlaceholderText('ถามเกี่ยวกับการบ้าน ตารางเรียน หรือวันสอบ');
     fireEvent.change(input, { target: { value: 'สวัสดี' } });
     fireEvent.click(screen.getByRole('button', { name: 'ส่งข้อความ' }));
 
@@ -208,7 +208,7 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     renderWithLayout('th');
     fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
 
-    const input = screen.getByPlaceholderText('ถามเกี่ยวกับการบ้าน ตารางเรียน หรือวันสอบ');
+    const input = await screen.findByPlaceholderText('ถามเกี่ยวกับการบ้าน ตารางเรียน หรือวันสอบ');
     fireEvent.change(input, { target: { value: 'ตารางสอบ' } });
 
     // Simulate IME confirmation Enter — must NOT submit prematurely
@@ -222,11 +222,11 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     });
   });
 
-  it('minimizes into a Messenger-style bottom chat bar and restores active conversation', () => {
+  it('minimizes into a Messenger-style bottom chat bar and restores active conversation', async () => {
     renderWithLayout('th');
     fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
 
-    expect(screen.getByRole('dialog', { name: 'ผู้ช่วยวางแผนการเรียน' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'ผู้ช่วยวางแผนการเรียน' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'ย่อหน้าต่างแชท' }));
     expect(screen.queryByRole('dialog', { name: 'ผู้ช่วยวางแผนการเรียน' })).not.toBeInTheDocument();
@@ -255,7 +255,7 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     renderWithLayout('th');
     fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
 
-    const fileInput = screen.getByTestId('assistant-file-input');
+    const fileInput = await screen.findByTestId('assistant-file-input');
     const pdfFile = new File(['%PDF-1.4 sample'], 'Lab_Instruction.pdf', { type: 'application/pdf' });
     fireEvent.change(fileInput, { target: { files: [pdfFile] } });
 

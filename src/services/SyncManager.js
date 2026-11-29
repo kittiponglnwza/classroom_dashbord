@@ -161,15 +161,20 @@ class SyncManager {
       try {
         this.broadcastChannel = new BroadcastChannel(SYNC_CHANNEL_NAME);
         this.broadcastChannel.onmessage = (event) => {
-          const msg = event?.data;
-          if (!msg || !msg.type) return;
-          const activeEmail = getActiveEmail();
-          if (msg.email && activeEmail && msg.email !== activeEmail) return;
-          if (msg.type === 'remote_applied' || msg.type === 'sync_completed') {
-            StorageRepository.clearMemoryCache();
-            window.dispatchEvent(new CustomEvent('classroom_hub_remote_applied', {
-              detail: { email: msg.email || activeEmail, fromBroadcast: true }
-            }));
+          try {
+            if (typeof window === 'undefined') return;
+            const msg = event?.data;
+            if (!msg || !msg.type) return;
+            const activeEmail = getActiveEmail();
+            if (msg.email && activeEmail && msg.email !== activeEmail) return;
+            if (msg.type === 'remote_applied' || msg.type === 'sync_completed') {
+              StorageRepository.clearMemoryCache();
+              window.dispatchEvent(new CustomEvent('classroom_hub_remote_applied', {
+                detail: { email: msg.email || activeEmail, fromBroadcast: true }
+              }));
+            }
+          } catch {
+            // Ignore cross-tab events arriving during tab teardown or restricted storage contexts
           }
         };
       } catch {
@@ -178,34 +183,46 @@ class SyncManager {
     }
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        this.flush({ keepalive: true });
-      } else if (document.visibilityState === 'visible') {
-        const email = getActiveEmail();
-        const token = getToken();
-        if (email && token && this.isDirty(email)) {
-          this.handleVisibilityWake(token, email);
+      try {
+        if (document.visibilityState === 'hidden') {
+          this.flush({ keepalive: true });
+        } else if (document.visibilityState === 'visible') {
+          const email = getActiveEmail();
+          const token = getToken();
+          if (email && token && this.isDirty(email)) {
+            this.handleVisibilityWake(token, email);
+          }
         }
+      } catch {
+        // Ignore lifecycle visibility errors during unload/private storage restriction
       }
     };
 
     const handleOnline = () => {
-      const email = getActiveEmail();
-      const token = getToken();
-      const verifiedEmail = getVerifiedTokenEmail();
-      if (!email || !token || !verifiedEmail || verifiedEmail !== email) return;
-      if (this.isDirty(email) && this.state !== 'uploading') {
-        logger.info('[SyncManager] Network restored; flushing pending offline outbox.');
-        this.clearRetryTimer();
-        this.retryAttempt = 0;
-        this.executeSync(token, email).catch((err) => {
-          logger.debug('[SyncManager] Online flush failed:', err?.message || err);
-        });
+      try {
+        const email = getActiveEmail();
+        const token = getToken();
+        const verifiedEmail = getVerifiedTokenEmail();
+        if (!email || !token || !verifiedEmail || verifiedEmail !== email) return;
+        if (this.isDirty(email) && this.state !== 'uploading') {
+          logger.info('[SyncManager] Network restored; flushing pending offline outbox.');
+          this.clearRetryTimer();
+          this.retryAttempt = 0;
+          this.executeSync(token, email).catch((err) => {
+            logger.debug('[SyncManager] Online flush failed:', err?.message || err);
+          });
+        }
+      } catch {
+        // Ignore network restore handler errors in restricted environments
       }
     };
 
     const handlePageHide = () => {
-      this.flush({ keepalive: true });
+      try {
+        this.flush({ keepalive: true });
+      } catch {
+        // Ignore pagehide flush errors
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibility);

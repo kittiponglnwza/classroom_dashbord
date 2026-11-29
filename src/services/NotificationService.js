@@ -16,7 +16,6 @@ import {
 } from '../utils/storage';
 import { GoogleRepository } from '../repositories/GoogleRepository';
 import { examRepository } from '../repositories/examRepository';
-import { parseExamDate } from '../utils/examDate';
 import { getMergedExams } from '../utils/examMerger';
 import { escapeHtml, sanitizeExternalUrl } from '../utils/sanitize';
 import { NOTIFICATION_CONFIG } from '../config/notification';
@@ -38,14 +37,23 @@ import {
   filterNewClassroomItems,
   isWeeklyDigestWindowDue
 } from './notifications/NotificationEngine';
-import { DiscordMessageBuilder } from './notifications/DiscordMessageBuilder';
 import { PRIORITY } from './notifications/notificationSchema';
 import {
   getZonedDateParts,
   hasTimePassedToday,
   normalizeTimezone
 } from './notifications/timeUtils';
-import { resolveExamIsoDate } from '../utils/courseEndDate';
+import { wrapHtmlEmail, buildExamsHtml } from './notifications/EmailTemplateBuilder';
+import {
+  sendDiscordAndTrack,
+  dispatchDiscordCandidate,
+  runTestDiscord,
+  runManualDiscordDigest,
+  runMorningBriefingPreview,
+  runAssignmentReminderPreview,
+  runExamCountdownPreview,
+  runWeeklyDigestPreview
+} from './notifications/DiscordDispatcher';
 
 const SENT_RECORD_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const NEW_POST_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -61,109 +69,7 @@ export class NotificationService {
    * Wraps email body in a clean dark HTML email template
    */
   static wrapHtmlEmail(title, contentHtml) {
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <title>${escapeHtml(title)}</title>
-        <style>
-          body {
-            margin: 0;
-            padding: 0;
-            background-color: #11141C;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            color: #E2E5EE;
-            -webkit-font-smoothing: antialiased;
-          }
-          .container {
-            max-width: 600px;
-            margin: 0 auto;
-            padding: 36px 20px;
-          }
-          .header {
-            text-align: center;
-            padding-bottom: 20px;
-          }
-          .logo-badge {
-            display: inline-block;
-            padding: 6px 14px;
-            background-color: #171B24;
-            border: 1px solid #2A3140;
-            border-radius: 8px;
-            margin-bottom: 10px;
-          }
-          .logo-text {
-            font-size: 12px;
-            font-weight: 600;
-            color: #60A5FA;
-            margin: 0;
-          }
-          .tagline {
-            font-size: 11px;
-            color: #7C8598;
-            margin-top: 4px;
-          }
-          .card {
-            background-color: #171B24;
-            border: 1px solid #2A3140;
-            border-radius: 12px;
-            padding: 28px;
-            margin-top: 12px;
-          }
-          .title {
-            font-size: 19px;
-            font-weight: 600;
-            color: #EEF0F5;
-            margin-top: 0;
-            margin-bottom: 10px;
-            letter-spacing: -0.02em;
-          }
-          .desc {
-            font-size: 13px;
-            color: #A1AAB9;
-            line-height: 1.6;
-            margin-bottom: 20px;
-          }
-          .footer {
-            text-align: center;
-            padding-top: 28px;
-            font-size: 11px;
-            color: #7C8598;
-            line-height: 1.6;
-          }
-          .button {
-            display: inline-block;
-            background-color: #2563EB;
-            color: #FFFFFF !important;
-            font-weight: 500;
-            font-size: 13px;
-            padding: 10px 20px;
-            border-radius: 8px;
-            text-decoration: none;
-            margin-top: 18px;
-          }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <div class="logo-badge">
-              <div class="logo-text">Classroom Hub</div>
-            </div>
-            <div class="tagline">Learning • Schedule • Exams</div>
-          </div>
-          <div class="card">
-            ${contentHtml}
-          </div>
-          <div class="footer">
-            This email was sent automatically from your browser via Classroom Hub Integration.<br>
-            To change your email settings, open the Notifications panel in Classroom Hub.
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    return wrapHtmlEmail(title, contentHtml);
   }
 
   static localDateStamp(date = new Date()) {
@@ -250,150 +156,11 @@ export class NotificationService {
    * Generates Upcoming Exams HTML table for Gmail digests using canonical `getMergedExams()`.
    */
   static buildExamsHtml(toEmail, isWeeklyDigest = false, now = new Date()) {
-    if (!toEmail) return '';
-    const emailKey = toEmail.toLowerCase().trim();
-
-    try {
-      const cachedRes = examRepository.getCachedExams(emailKey);
-      if (!cachedRes.success || !cachedRes.data) return '';
-
-      const today = new Date(now);
-      today.setHours(0, 0, 0, 0);
-      const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-      const exams = getMergedExams(
-        cachedRes.data.exams || [],
-        cachedRes.data.manualExams || [],
-        { todayIso }
-      );
-      if (exams.length === 0) return '';
-
-      const upcomingExams = exams.filter((exam) => {
-        const parsedDate = parseExamDate(exam.rawIsoDate || exam.date);
-        return parsedDate ? parsedDate >= today : false;
-      });
-
-      if (upcomingExams.length === 0) return '';
-
-      upcomingExams.sort((a, b) => {
-        const dateA = parseExamDate(a.rawIsoDate || a.date);
-        const dateB = parseExamDate(b.rawIsoDate || b.date);
-        return dateA - dateB;
-      });
-
-      const nextExam = upcomingExams[0];
-      const nextExamDate = parseExamDate(nextExam.rawIsoDate || nextExam.date);
-
-      const getRemainingLabel = (examDate) => {
-        const diffDays = getCalendarDaysDiff(examDate, today) ?? 0;
-        if (diffDays <= 0) return 'Today';
-        if (diffDays === 1) return 'Tomorrow';
-        return `${diffDays} days left`;
-      };
-
-      const nextExamRemaining = getRemainingLabel(nextExamDate);
-      const nextName = nextExam.courseName || nextExam.subjectName || '';
-      const nextCode = nextExam.courseCode || nextExam.subjectCode || '';
-
-      const highlightHtml = `
-        <div style="margin-top: 25px; border: 1px dashed #FBBF24; background-color: #11141C; border-radius: 10px; padding: 15px; margin-bottom: 20px;">
-          <span style="font-size: 11px; color: #FBBF24; font-weight: 600;">Next Exam</span>
-          <h4 style="color: #EEF0F5; margin: 6px 0 2px 0; font-size: 14px;">${escapeHtml(nextCode)} • ${escapeHtml(nextName)}</h4>
-          <div style="font-size: 12px; color: #A1AAB9; margin-top: 4px; line-height: 1.5;">
-            <strong>Date:</strong> ${escapeHtml(nextExam.date)} (${nextExamRemaining})<br/>
-            <strong>Time:</strong> ${escapeHtml(nextExam.time || '-')}<br/>
-            <strong>Room:</strong> ${escapeHtml(nextExam.room || '-')} ${nextExam.seat ? `• <strong>Seat:</strong> ${escapeHtml(nextExam.seat)}` : ''}
-          </div>
-        </div>
-      `;
-
-      const limit = isWeeklyDigest ? 5 : 999;
-      const displayExams = upcomingExams.slice(0, limit);
-      const hiddenCount = upcomingExams.length - displayExams.length;
-
-      let tableRows = '';
-      displayExams.forEach((exam) => {
-        const examDate = parseExamDate(exam.rawIsoDate || exam.date);
-        const remainingLabel = getRemainingLabel(examDate);
-        const isManualLabel = exam.isManual
-          ? ' <span style="font-size: 11px; color: #A78BFA; background-color: #1F2532; padding: 1px 5px; border-radius: 4px;">Manual</span>'
-          : '';
-        const seatText = exam.seat || '-';
-
-        tableRows += `
-        <tr style="border-bottom: 1px solid #2A3140;">
-          <td style="padding: 12px 8px; font-size: 12px; color: #EEF0F5;">
-            <strong>${escapeHtml(exam.courseCode || exam.subjectCode || '')}</strong><br/>
-            <span style="font-size: 11px; color: #A1AAB9;">${escapeHtml(exam.courseName || exam.subjectName || '')}</span>${isManualLabel ? '<br/>' + isManualLabel : ''}
-          </td>
-          <td style="padding: 12px 8px; font-size: 12px; color: #E2E5EE; white-space: nowrap;">
-            ${escapeHtml(exam.date || '-')}<br/>
-            <span style="font-size: 11px; color: #A1AAB9;">${escapeHtml(exam.time || '')}</span>
-          </td>
-          <td style="padding: 12px 8px; font-size: 11px; color: #FBBF24; white-space: nowrap; font-weight: 600;">
-            ${remainingLabel}
-          </td>
-          <td style="padding: 12px 8px; font-size: 12px; color: #E2E5EE; text-align: center;">
-            ${escapeHtml(exam.room || '-')}
-          </td>
-          <td style="padding: 12px 8px; font-size: 12px; color: #34D399; font-weight: 600; text-align: center;">
-            ${escapeHtml(seatText)}
-          </td>
-        </tr>
-        `;
-      });
-
-      const extraFooterHtml = hiddenCount > 0
-        ? `<div style="text-align: center; font-size: 12px; color: #A78BFA; padding: 10px; font-weight: 600;">+ And ${hiddenCount} more upcoming exam${hiddenCount > 1 ? 's' : ''}...</div>`
-        : '';
-
-      return `
-        <div style="margin-top: 25px; border-top: 1px solid #2A3140; padding-top: 20px;">
-          <h3 style="color: #EEF0F5; margin: 0 0 15px 0; font-size: 15px; font-weight: 600;">
-            Upcoming Exam Schedule (${upcomingExams.length})
-          </h3>
-          ${highlightHtml}
-          <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; text-align: left; background-color: #11141C;">
-              <thead>
-                <tr style="border-bottom: 2px solid #2A3140; background-color: #1F2532;">
-                  <th style="padding: 10px 8px; font-size: 11px; color: #A1AAB9; font-weight: 500;">Subject</th>
-                  <th style="padding: 10px 8px; font-size: 11px; color: #A1AAB9; font-weight: 500;">Date & Time</th>
-                  <th style="padding: 10px 8px; font-size: 11px; color: #A1AAB9; font-weight: 500;">Remaining</th>
-                  <th style="padding: 10px 8px; font-size: 11px; color: #A1AAB9; font-weight: 500; text-align: center;">Room</th>
-                  <th style="padding: 10px 8px; font-size: 11px; color: #A1AAB9; font-weight: 500; text-align: center;">Seat</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${tableRows}
-              </tbody>
-            </table>
-          </div>
-          ${extraFooterHtml}
-        </div>
-      `;
-    } catch (err) {
-      logger.error('Error generating exams HTML for email digest', err);
-      return '';
-    }
+    return buildExamsHtml(toEmail, isWeeklyDigest, now);
   }
 
   static async sendDiscordAndTrack(targetUrl, payload, options = {}) {
-    const res = await DiscordService.sendWebhook(targetUrl, payload, options);
-    if (options.email && !res?.recordedTelemetry) {
-      const emailKey = String(options.email).toLowerCase().trim();
-      const prev = NotificationLedger.getTelemetry(emailKey);
-      NotificationLedger.recordTelemetry(emailKey, {
-        lastAttemptAt: new Date().toISOString(),
-        lastSuccessAt: new Date().toISOString(),
-        lastSuccessType: options.eventType || 'discord_webhook',
-        lastStatus: 'delivered',
-        lastErrorMessage: null,
-        consecutiveFailures: 0,
-        totalDelivered: (Number(prev.totalDelivered) || 0) + 1
-      });
-    }
-    return res;
+    return sendDiscordAndTrack(targetUrl, payload, options);
   }
 
   /**
@@ -406,112 +173,9 @@ export class NotificationService {
     candidate,
     alertSettings,
     now = new Date(),
-    { rethrowOnFailure = false } = {}
+    options = {}
   ) {
-    const nowMs = new Date(now).getTime();
-
-    // 1. Priority & Quiet Hours check
-    const gate = checkDeliveryGate(candidate.priority, alertSettings, now);
-    if (!gate.allowed) {
-      return { sent: false, deferred: gate.reason === 'quiet_hours_deferred', reason: gate.reason };
-    }
-
-    // 2. Shared Ledger & Legacy deduplication check
-    const legacyCheck = candidate.legacyDiscordType
-      ? { assignmentId: candidate.sourceId, type: candidate.legacyDiscordType }
-      : null;
-
-    const eligibility = NotificationLedger.evaluateEligibility(toEmail, candidate.eventKey, {
-      nowMs,
-      legacyCheck,
-      stage: candidate.stage,
-      maxRetries: alertSettings.maxRetries ?? 3
-    });
-
-    if (!eligibility.eligible) {
-      return { sent: false, deferred: false, reason: eligibility.reason };
-    }
-
-    // 3. Claim event atomically under Web Lock before HTTP transmission
-    NotificationLedger.claim(
-      toEmail,
-      {
-        eventKey: candidate.eventKey,
-        eventType: candidate.eventType,
-        sourceId: candidate.sourceId,
-        stage: candidate.stage,
-        priority: candidate.priority,
-        channel: 'discord'
-      },
-      nowMs
-    );
-
-    try {
-      await this.sendDiscordAndTrack(webhookUrl, candidate.payload, {
-        email: toEmail,
-        eventType: `${candidate.eventType}:${candidate.stage}`,
-        maxRetries: Math.min(Number(alertSettings.maxRetries ?? 2), 3)
-      });
-
-      const legacyRecord = candidate.legacyDiscordType
-        ? { assignmentId: candidate.sourceId, type: candidate.legacyDiscordType }
-        : null;
-
-      NotificationLedger.markDelivered(toEmail, candidate.eventKey, {
-        legacyRecord,
-        legacyRecords: candidate.legacyRecords || null,
-        nowMs
-      });
-
-      // Always record Discord history independently (fixes muted-history bug when Gmail is also enabled)
-      addNotificationHistoryLog(
-        {
-          title: candidate.historyTitle,
-          type: candidate.legacyDiscordType || `discord:${candidate.eventType}:${candidate.stage}`,
-          channel: 'discord',
-          priority: candidate.priority,
-          status: 'delivered',
-          assignmentId: candidate.task?.id || undefined,
-          targetPath: candidate.targetPath || '/dashboard',
-          read: false
-        },
-        toEmail
-      );
-
-      return { sent: true, reason: 'delivered' };
-    } catch (discordErr) {
-      const retryable = Boolean(discordErr?.retryable);
-      const ambiguousTimeout = Boolean(discordErr?.ambiguousTimeout);
-
-      NotificationLedger.markFailed(toEmail, candidate.eventKey, {
-        errorMessage: DiscordService.scrubSecrets(discordErr?.message || 'Discord delivery failed'),
-        retryable,
-        ambiguousTimeout,
-        maxRetries: alertSettings.maxRetries ?? 3,
-        nowMs
-      });
-
-      if (!retryable || ambiguousTimeout) {
-        addNotificationHistoryLog(
-          {
-            title: ambiguousTimeout
-              ? `Discord timeout (delivery uncertain): ${candidate.historyTitle}`
-              : `Discord delivery failed: ${candidate.historyTitle}`,
-            type: 'discord_error',
-            channel: 'discord',
-            priority: candidate.priority,
-            status: ambiguousTimeout ? 'ambiguous' : 'failed',
-            targetPath: '/settings',
-            read: false
-          },
-          toEmail
-        );
-      }
-
-      logger.warn(`[Notify] Discord dispatch failed for ${candidate.eventKey}:`, DiscordService.scrubSecrets(discordErr?.message));
-      if (rethrowOnFailure) throw discordErr;
-      return { sent: false, failed: true, retryable, reason: 'delivery_error' };
-    }
+    return dispatchDiscordCandidate(toEmail, webhookUrl, candidate, alertSettings, now, options);
   }
 
   static async triggerTestEmail(accessToken, toEmail) {
@@ -561,78 +225,15 @@ export class NotificationService {
   }
 
   static async triggerTestDiscord(toEmail, webhookUrlOverride = '') {
-    return this.withNotificationLock(toEmail || 'default', async () => {
-      const alertSettings = getAlertSettings(toEmail);
-      const sundayTime = alertSettings.weeklyDigestTime || getSundayDigestTime(toEmail);
-      const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
-
-      const payload = DiscordService.buildTestPayload(toEmail, alertSettings, sundayTime);
-      await this.sendDiscordAndTrack(targetUrl, payload, {
-        email: toEmail,
-        eventType: 'test_discord'
-      });
-
-      if (toEmail) {
-        addNotificationHistoryLog(
-          {
-            title: 'Sent connection test message to Discord successfully',
-            type: 'test_discord',
-            channel: 'discord',
-            status: 'delivered',
-            targetPath: '/settings'
-          },
-          toEmail
-        );
-      }
-    });
+    return this.withNotificationLock(toEmail || 'default', () =>
+      runTestDiscord(toEmail, webhookUrlOverride)
+    );
   }
 
   static async triggerManualDiscordDigest(toEmail, assignments = [], webhookUrlOverride = '') {
-    return this.withNotificationLock(toEmail || 'default', async () => {
-      const alertSettings = getAlertSettings(toEmail);
-      const hiddenCourseIds = getHiddenCourses(toEmail);
-      const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
-
-      const todoTasks = (Array.isArray(assignments) ? assignments : []).filter((a) => {
-        if (a.status === 'done' || a.status === 'read') return false;
-        if (a.courseId && hiddenCourseIds.includes(a.courseId)) return false;
-        return true;
-      });
-
-      const includeExams = Boolean(
-        alertSettings.includeExams || alertSettings.examCountdownEnabled
-      );
-
-      const payload = DiscordService.buildDigestPayload({
-        title: 'Pending Assignments Digest',
-        description:
-          todoTasks.length > 0
-            ? 'Here is a summary of all your currently unfinished coursework in Classroom Hub.'
-            : 'All active courses are caught up — you have 0 pending assignments right now.',
-        tasks: todoTasks,
-        toEmail,
-        includeExams,
-        isWeeklyDigest: false
-      });
-
-      await this.sendDiscordAndTrack(targetUrl, payload, {
-        email: toEmail,
-        eventType: 'manual_discord_digest'
-      });
-
-      if (toEmail) {
-        addNotificationHistoryLog(
-          {
-            title: `Sent pending assignments digest to Discord (Total ${todoTasks.length} items)`,
-            type: 'discord_digest',
-            channel: 'discord',
-            status: 'delivered',
-            targetPath: '/dashboard'
-          },
-          toEmail
-        );
-      }
-    });
+    return this.withNotificationLock(toEmail || 'default', () =>
+      runManualDiscordDigest(toEmail, assignments, webhookUrlOverride)
+    );
   }
 
   /**
@@ -640,192 +241,36 @@ export class NotificationService {
    * without consuming the daily automated Morning Briefing deduplication key.
    */
   static async triggerMorningBriefingPreview(toEmail, contextOverrides = {}, webhookUrlOverride = '') {
-    return this.withNotificationLock(toEmail || 'default', async () => {
-      const alertSettings = getAlertSettings(toEmail);
-      const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
-      const hiddenCourseIds = getHiddenCourses(toEmail);
-      const cachedExamsRes = examRepository.getCachedExams(toEmail);
-      const examData = cachedExamsRes.success && cachedExamsRes.data ? cachedExamsRes.data : {};
-
-      const { briefingCandidate } = evaluateScheduleAndBriefingCandidates({
-        schedule: contextOverrides.schedule ?? getSchedule(toEmail),
-        assignments: contextOverrides.assignments ?? getAssignments(toEmail),
-        resources: contextOverrides.resources ?? getResources(toEmail),
-        exams: contextOverrides.exams ?? examData.exams ?? [],
-        manualExams: contextOverrides.manualExams ?? examData.manualExams ?? [],
-        hiddenCourseIds,
-        alertSettings,
-        now: contextOverrides.now || new Date(),
-        forcePreview: true
-      });
-
-      if (!briefingCandidate) {
-        throw new Error('Unable to generate Morning Briefing preview.');
-      }
-
-      await this.sendDiscordAndTrack(targetUrl, briefingCandidate.payload, {
-        email: toEmail,
-        eventType: 'preview_morning_briefing'
-      });
-
-      if (toEmail) {
-        addNotificationHistoryLog(
-          {
-            title: 'Sent Morning Briefing preview to Discord',
-            type: 'discord_morning_preview',
-            channel: 'discord',
-            status: 'delivered',
-            targetPath: '/schedule'
-          },
-          toEmail
-        );
-      }
-    });
+    return this.withNotificationLock(toEmail || 'default', () =>
+      runMorningBriefingPreview(toEmail, contextOverrides, webhookUrlOverride)
+    );
   }
 
   /**
    * Sends a live Assignment Reminder preview using the nearest real pending assignment.
    */
   static async triggerAssignmentReminderPreview(toEmail, assignmentsInput = null, webhookUrlOverride = '') {
-    return this.withNotificationLock(toEmail || 'default', async () => {
-      const alertSettings = getAlertSettings(toEmail);
-      const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
-      const hiddenCourseIds = getHiddenCourses(toEmail);
-      const rawTasks = Array.isArray(assignmentsInput) ? assignmentsInput : getAssignments(toEmail);
-
-      const pending = (rawTasks || []).filter((a) => {
-        if (!a || a.status === 'done' || a.status === 'read') return false;
-        if (a.courseId && hiddenCourseIds.includes(a.courseId)) return false;
-        return true;
-      });
-
-      if (pending.length === 0) {
-        throw new Error('No pending assignments available to preview.');
-      }
-
-      const withDue = pending
-        .filter((a) => Boolean(a.dueDate))
-        .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-      const sampleTask = withDue[0] || pending[0];
-
-      const payload = DiscordMessageBuilder.buildAssignmentReminder(sampleTask, 'due_3_days', {
-        timeZone: alertSettings.timezone,
-        warningLabel: sampleTask.dueDate ? 'Assignment Preview' : 'No Due Date Preview'
-      });
-
-      await this.sendDiscordAndTrack(targetUrl, payload, {
-        email: toEmail,
-        eventType: 'preview_assignment_reminder'
-      });
-
-      if (toEmail) {
-        addNotificationHistoryLog(
-          {
-            title: `Sent Assignment Reminder preview ('${sampleTask.title}')`,
-            type: 'discord_assignment_preview',
-            channel: 'discord',
-            status: 'delivered',
-            assignmentId: sampleTask.id,
-            targetPath: `/assignments/${sampleTask.id}`
-          },
-          toEmail
-        );
-      }
-    });
+    return this.withNotificationLock(toEmail || 'default', () =>
+      runAssignmentReminderPreview(toEmail, assignmentsInput, webhookUrlOverride)
+    );
   }
 
   /**
    * Sends a live Exam Countdown preview using the next upcoming merged exam.
    */
   static async triggerExamCountdownPreview(toEmail, webhookUrlOverride = '') {
-    return this.withNotificationLock(toEmail || 'default', async () => {
-      const alertSettings = getAlertSettings(toEmail);
-      const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
-      const timeZone = normalizeTimezone(alertSettings.timezone);
-      const nowParts = getZonedDateParts(new Date(), timeZone);
-      const cachedRes = examRepository.getCachedExams(toEmail);
-      const examData = cachedRes.success && cachedRes.data ? cachedRes.data : {};
-      const merged = getMergedExams(examData.exams || [], examData.manualExams || [], {
-        todayIso: nowParts?.dateStr
-      });
-
-      const upcoming = merged
-        .filter((ex) => {
-          const iso = resolveExamIsoDate(ex);
-          return iso && (!nowParts || iso >= nowParts.dateStr);
-        })
-        .sort((a, b) => (resolveExamIsoDate(a) > resolveExamIsoDate(b) ? 1 : -1));
-
-      if (upcoming.length === 0) {
-        throw new Error('No upcoming examinations found in your schedule to preview.');
-      }
-
-      const nextExam = upcoming[0];
-      const payload = DiscordMessageBuilder.buildExamCountdown(nextExam, 'exam_3d', {
-        daysLeft: 3,
-        timeZone
-      });
-
-      await this.sendDiscordAndTrack(targetUrl, payload, {
-        email: toEmail,
-        eventType: 'preview_exam_countdown'
-      });
-
-      if (toEmail) {
-        addNotificationHistoryLog(
-          {
-            title: `Sent Exam Countdown preview ('${nextExam.subjectName || nextExam.courseName || nextExam.courseCode}')`,
-            type: 'discord_exam_preview',
-            channel: 'discord',
-            status: 'delivered',
-            targetPath: '/exams'
-          },
-          toEmail
-        );
-      }
-    });
+    return this.withNotificationLock(toEmail || 'default', () =>
+      runExamCountdownPreview(toEmail, webhookUrlOverride)
+    );
   }
 
   /**
    * Sends a live Weekly Academic Report preview to Discord.
    */
   static async triggerWeeklyDigestPreview(toEmail, contextOverrides = {}, webhookUrlOverride = '') {
-    return this.withNotificationLock(toEmail || 'default', async () => {
-      const alertSettings = getAlertSettings(toEmail);
-      const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
-      const hiddenCourseIds = getHiddenCourses(toEmail);
-      const cachedExamsRes = examRepository.getCachedExams(toEmail);
-      const examData = cachedExamsRes.success && cachedExamsRes.data ? cachedExamsRes.data : {};
-
-      const weekly = buildWeeklyDigestData({
-        assignments: contextOverrides.assignments ?? getAssignments(toEmail),
-        resources: contextOverrides.resources ?? getResources(toEmail),
-        schedule: contextOverrides.schedule ?? getSchedule(toEmail),
-        exams: contextOverrides.exams ?? examData.exams ?? [],
-        manualExams: contextOverrides.manualExams ?? examData.manualExams ?? [],
-        hiddenCourseIds,
-        alertSettings,
-        now: contextOverrides.now || new Date()
-      });
-
-      await this.sendDiscordAndTrack(targetUrl, weekly.payload, {
-        email: toEmail,
-        eventType: 'preview_weekly_digest'
-      });
-
-      if (toEmail) {
-        addNotificationHistoryLog(
-          {
-            title: 'Sent Weekly Academic Report preview to Discord',
-            type: 'discord_weekly_preview',
-            channel: 'discord',
-            status: 'delivered',
-            targetPath: '/dashboard'
-          },
-          toEmail
-        );
-      }
-    });
+    return this.withNotificationLock(toEmail || 'default', () =>
+      runWeeklyDigestPreview(toEmail, contextOverrides, webhookUrlOverride)
+    );
   }
 
   static async triggerManualDigest(accessToken, toEmail, assignments) {

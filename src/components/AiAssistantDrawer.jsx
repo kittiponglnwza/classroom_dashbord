@@ -49,7 +49,12 @@ function RoutePathWatcher({ onRouteChange }) {
   return null;
 }
 
-export default function AiAssistantDrawer({ isOpen, onClose }) {
+export default function AiAssistantDrawer({
+  isOpen,
+  onClose,
+  initialOpenDetail = null,
+  onConsumeInitialOpenDetail,
+}) {
   const { isLoggedIn = false, profile = {}, login } = useAuth() || {};
   const { lang = 'th' } = useSettings() || {};
   const {
@@ -661,9 +666,8 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     ]
   );
 
-  useEffect(() => {
-    const handleOpenWithFile = (event) => {
-      const detail = event?.detail || {};
+  const handleOpenDetail = useCallback(
+    (detail = {}) => {
       const reqDriveFiles = Array.isArray(detail.driveFiles)
         ? detail.driveFiles
         : detail.driveFile
@@ -686,10 +690,30 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           sourceTitle: reqDriveFiles[0]?.sourceTitle || '',
         });
       }
+    },
+    [lang, handleSend]
+  );
+
+  useEffect(() => {
+    if (!initialOpenDetail) return undefined;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      handleOpenDetail(initialOpenDetail);
+      onConsumeInitialOpenDetail?.();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialOpenDetail, handleOpenDetail, onConsumeInitialOpenDetail]);
+
+  useEffect(() => {
+    const handleOpenWithFile = (event) => {
+      handleOpenDetail(event?.detail || {});
     };
     window.addEventListener('classroom_hub_open_assistant', handleOpenWithFile);
     return () => window.removeEventListener('classroom_hub_open_assistant', handleOpenWithFile);
-  }, [lang, handleSend]);
+  }, [handleOpenDetail]);
 
   const handleKeyDownInput = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
