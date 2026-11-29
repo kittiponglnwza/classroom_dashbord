@@ -34,6 +34,8 @@ describe('Sync performance optimizations', () => {
     expect(reqSpy).toHaveBeenCalledTimes(6);
     for (const call of reqSpy.mock.calls) {
       expect(call[0]).toContain('pageSize=100');
+      expect(call[0]).toContain('fields=');
+      expect(call[0]).toContain('nextPageToken');
     }
   });
 

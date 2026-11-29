@@ -268,20 +268,16 @@ export const ClassroomProvider = ({ children }) => {
 
       let classroomData;
 
-      // Start Classroom courses/feeds fetch in parallel with fetchProfile for speed when a cached
-      // account exists, BUT strictly defer Drive appDataFolder sync & SciBase exam sync until
-      // fetchProfile verifies the token owner's email (prevents cross-account Drive/Calendar bleed).
+      // Start read-only Classroom fetch immediately in parallel with fetchProfile (eliminates first-login
+      // waterfall), while strictly deferring Drive appDataFolder & SciBase exam sync until fetchProfile
+      // verifies the token owner's email (prevents cross-account Drive/Calendar bleed).
       const profilePromise = ClassroomService.fetchProfile(tokenToUse, { signal: effectiveSignal });
-      const optimisticClassroomPromise = cachedEmail
-        ? ClassroomService.fetchClassroomData(tokenToUse, {
-            signal: effectiveSignal,
-            getToken: getLatestToken,
-            hiddenCourseIds: initialHiddenIds
-          })
-        : null;
-      if (optimisticClassroomPromise) {
-        optimisticClassroomPromise.catch(() => {});
-      }
+      const optimisticClassroomPromise = ClassroomService.fetchClassroomData(tokenToUse, {
+        signal: effectiveSignal,
+        getToken: getLatestToken,
+        hiddenCourseIds: initialHiddenIds
+      });
+      optimisticClassroomPromise.catch(() => {});
 
       userProfile = await profilePromise;
       if (isStaleRun()) return false;

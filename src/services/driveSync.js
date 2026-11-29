@@ -556,7 +556,32 @@ export async function syncSettingsWithDrive(accessToken, email, mergeCallback, o
     };
 
     logger.info('[Drive Sync] Downloading changed remote state...');
-    let basePayload = primaryBaseFile ? await fetchOrCachedPayload(primaryBaseFile, true) : null;
+    const duplicateBaseFiles = baseFiles.length > 1
+      ? baseFiles.slice(1, 5).filter((f) => Boolean(f?.id))
+      : [];
+    const sortedDeviceFiles = [...deviceFiles]
+      .filter((f) => Boolean(f?.id))
+      .sort((a, b) =>
+        String(a?.name || a?.id || '').localeCompare(String(b?.name || b?.id || ''))
+      );
+
+    // Download base snapshot, duplicate base files, and all per-device files in parallel (1 round-trip)
+    const [baseSettled, dupSettledList, devSettledList] = await Promise.all([
+      primaryBaseFile
+        ? fetchOrCachedPayload(primaryBaseFile, true).then(
+            (value) => ({ status: 'fulfilled', value }),
+            (reason) => ({ status: 'rejected', reason })
+          )
+        : Promise.resolve({ status: 'fulfilled', value: null }),
+      Promise.allSettled(duplicateBaseFiles.map((dupFile) => fetchOrCachedPayload(dupFile, false))),
+      Promise.allSettled(sortedDeviceFiles.map((devFile) => fetchOrCachedPayload(devFile, false))),
+    ]);
+
+    if (baseSettled.status === 'rejected') {
+      throw baseSettled.reason;
+    }
+
+    let basePayload = baseSettled.value;
     if (!isAccountStillConsistent()) {
       logger.warn('[Drive Sync] Active account changed during download; aborting apply/upload.');
       return false;
@@ -566,44 +591,41 @@ export async function syncSettingsWithDrive(accessToken, email, mergeCallback, o
     let mergedDuplicateFile = false;
     const duplicateBaseIdsToDelete = [];
 
-    // Reconcile accidental duplicate base sync files (e.g. concurrent first logins)
-    if (baseFiles.length > 1) {
-      for (const dupFile of baseFiles.slice(1, 5)) {
-        if (!dupFile?.id) continue;
-        try {
-          const dupPayload = await fetchOrCachedPayload(dupFile, false);
-          if (dupPayload) {
-            combinedRemotePayload = combinedRemotePayload
-              ? mergeCallback(combinedRemotePayload, dupPayload, lowerEmail)
-              : dupPayload;
-            mergedDuplicateFile = true;
-          }
-          duplicateBaseIdsToDelete.push(dupFile.id);
-        } catch (dupErr) {
-          if (dupErr?.code === 'SCHEMA_TOO_NEW') throw dupErr;
-          logger.warn('[Drive Sync] Failed reading duplicate sync file:', dupErr?.message || dupErr);
-        }
+    // Reconcile accidental duplicate base sync files deterministically
+    duplicateBaseFiles.forEach((dupFile, idx) => {
+      const settled = dupSettledList[idx];
+      if (settled?.status === 'rejected') {
+        const dupErr = settled.reason;
+        if (dupErr?.code === 'SCHEMA_TOO_NEW') throw dupErr;
+        logger.warn('[Drive Sync] Failed reading duplicate sync file:', dupErr?.message || dupErr);
+        return;
       }
-    }
+      const dupPayload = settled?.value;
+      if (dupPayload) {
+        combinedRemotePayload = combinedRemotePayload
+          ? mergeCallback(combinedRemotePayload, dupPayload, lowerEmail)
+          : dupPayload;
+        mergedDuplicateFile = true;
+      }
+      duplicateBaseIdsToDelete.push(dupFile.id);
+    });
 
     // Merge all Single-Writer Per-Device files deterministically in sorted name/id order
-    const sortedDeviceFiles = [...deviceFiles].sort((a, b) =>
-      String(a?.name || a?.id || '').localeCompare(String(b?.name || b?.id || ''))
-    );
-    for (const devFile of sortedDeviceFiles) {
-      if (!devFile?.id) continue;
-      try {
-        const devPayload = await fetchOrCachedPayload(devFile, false);
-        if (devPayload) {
-          combinedRemotePayload = combinedRemotePayload
-            ? mergeCallback(combinedRemotePayload, devPayload, lowerEmail)
-            : devPayload;
-        }
-      } catch (devErr) {
+    sortedDeviceFiles.forEach((devFile, idx) => {
+      const settled = devSettledList[idx];
+      if (settled?.status === 'rejected') {
+        const devErr = settled.reason;
         if (devErr?.code === 'SCHEMA_TOO_NEW') throw devErr;
         logger.warn(`[Drive Sync] Skipping unreadable device sync file ${devFile.name || devFile.id}:`, devErr?.message || devErr);
+        return;
       }
-    }
+      const devPayload = settled?.value;
+      if (devPayload) {
+        combinedRemotePayload = combinedRemotePayload
+          ? mergeCallback(combinedRemotePayload, devPayload, lowerEmail)
+          : devPayload;
+      }
+    });
 
     if (!isAccountStillConsistent()) {
       logger.warn('[Drive Sync] Active account changed before local merge; aborting.');
@@ -709,12 +731,14 @@ export async function syncSettingsWithDrive(accessToken, email, mergeCallback, o
       logger.info('[Drive Sync] Local and remote data are fully in sync.');
     }
 
-    // Delete reconciled duplicate base files to restore the fast-path
+    // Delete reconciled duplicate base files in parallel to restore the fast-path
     if (duplicateBaseIdsToDelete.length > 0 && !options.keepalive) {
-      for (const dupId of duplicateBaseIdsToDelete) {
-        const deleted = await deleteSyncFile(accessToken, dupId);
-        if (deleted) removeFileMeta(dupId);
-      }
+      await Promise.all(
+        duplicateBaseIdsToDelete.map(async (dupId) => {
+          const deleted = await deleteSyncFile(accessToken, dupId);
+          if (deleted) removeFileMeta(dupId);
+        })
+      );
     }
 
     // Periodic Compaction: compact device files back into backward-compatible `classroom_hub_sync_settings.json`
@@ -736,16 +760,21 @@ export async function syncSettingsWithDrive(accessToken, email, mergeCallback, o
         replaceFileMeta(withName);
         nextFilePayloads.set(compactedBase.id, { revKey: getFileRevKey(withName), payload: uploadPayload });
       }
-      // Prune stale device files (>14 days old) already absorbed into the base snapshot
+      // Prune stale device files (>14 days old) in parallel
       const staleCutoff = Date.now() - (SYNC_CONFIG.staleDeviceFileRetentionMs || 14 * 24 * 60 * 60 * 1000);
       const myFileName = getDeviceFileName(getDeviceId());
-      for (const devFile of deviceFiles) {
-        if (!devFile?.id || devFile.name === myFileName) continue;
+      const staleFiles = deviceFiles.filter((devFile) => {
+        if (!devFile?.id || devFile.name === myFileName) return false;
         const devModMs = devFile.modifiedTime ? Date.parse(devFile.modifiedTime) : 0;
-        if (devModMs > 0 && devModMs < staleCutoff) {
-          const deleted = await deleteSyncFile(accessToken, devFile.id);
-          if (deleted) removeFileMeta(devFile.id);
-        }
+        return devModMs > 0 && devModMs < staleCutoff;
+      });
+      if (staleFiles.length > 0) {
+        await Promise.all(
+          staleFiles.map(async (devFile) => {
+            const deleted = await deleteSyncFile(accessToken, devFile.id);
+            if (deleted) removeFileMeta(devFile.id);
+          })
+        );
       }
     }
 

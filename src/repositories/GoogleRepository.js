@@ -4,6 +4,28 @@ import { logger } from '../utils/logger';
 
 const MAX_PAGES = 50;
 
+const MATERIALS_FIELDS =
+  'materials(driveFile(driveFile(id,title,alternateLink)),link(title,url),youtubeVideo(title,alternateLink),form(title,formUrl,responseUrl))';
+
+const COURSES_FIELDS = encodeURIComponent(
+  'courses(id,name,section,descriptionHeading,room,courseState),nextPageToken'
+);
+const COURSEWORK_FIELDS = encodeURIComponent(
+  `courseWork(id,title,description,dueDate,dueTime,maxPoints,alternateLink,topicId,creationTime,updateTime,${MATERIALS_FIELDS}),nextPageToken`
+);
+const SUBMISSIONS_FIELDS = encodeURIComponent(
+  'studentSubmissions(courseWorkId,state),nextPageToken'
+);
+const ANNOUNCEMENTS_FIELDS = encodeURIComponent(
+  `announcements(id,text,creationTime,alternateLink,${MATERIALS_FIELDS}),nextPageToken`
+);
+const MATERIALS_LIST_FIELDS = encodeURIComponent(
+  `courseWorkMaterial(id,title,description,creationTime,alternateLink,topicId,${MATERIALS_FIELDS}),nextPageToken`
+);
+const TOPICS_FIELDS = encodeURIComponent(
+  'topic(topicId,name),nextPageToken'
+);
+
 export const GoogleRepository = {
   /**
    * Fetch all paginated pages for a Google API collection endpoint
@@ -49,10 +71,10 @@ export const GoogleRepository = {
   },
 
   /**
-   * Fetch active enrolled courses
+   * Fetch active enrolled courses (partial fields response for minimal bandwidth)
    */
   async fetchCourses(accessToken, options = {}) {
-    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses?studentId=me&courseStates=ACTIVE&pageSize=100`;
+    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses?studentId=me&courseStates=ACTIVE&pageSize=100&fields=${COURSES_FIELDS}`;
     return await this.fetchAllPages(url, accessToken, 'courses', options);
   },
 
@@ -60,15 +82,15 @@ export const GoogleRepository = {
    * Fetch coursework (assignments) for a specific course
    */
   async fetchCoursework(accessToken, courseId, options = {}) {
-    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWork?pageSize=100`;
+    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWork?pageSize=100&fields=${COURSEWORK_FIELDS}`;
     return await this.fetchAllPages(url, accessToken, 'courseWork', options);
   },
 
   /**
-   * Fetch student submissions for a specific course
+   * Fetch student submissions for a specific course (only courseWorkId + state)
    */
   async fetchSubmissions(accessToken, courseId, options = {}) {
-    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWork/-/studentSubmissions?userId=me&pageSize=100`;
+    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWork/-/studentSubmissions?userId=me&pageSize=100&fields=${SUBMISSIONS_FIELDS}`;
     return await this.fetchAllPages(url, accessToken, 'studentSubmissions', options);
   },
 
@@ -76,7 +98,7 @@ export const GoogleRepository = {
    * Fetch announcements for a specific course
    */
   async fetchAnnouncements(accessToken, courseId, options = {}) {
-    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/announcements?pageSize=100`;
+    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/announcements?pageSize=100&fields=${ANNOUNCEMENTS_FIELDS}`;
     return await this.fetchAllPages(url, accessToken, 'announcements', options);
   },
 
@@ -84,7 +106,7 @@ export const GoogleRepository = {
    * Fetch course work materials for a specific course
    */
   async fetchMaterials(accessToken, courseId, options = {}) {
-    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWorkMaterials?pageSize=100`;
+    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWorkMaterials?pageSize=100&fields=${MATERIALS_LIST_FIELDS}`;
     return await this.fetchAllPages(url, accessToken, 'courseWorkMaterial', options);
   },
 
@@ -92,7 +114,7 @@ export const GoogleRepository = {
    * Fetch topics for a specific course
    */
   async fetchTopics(accessToken, courseId, options = {}) {
-    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/topics?pageSize=100`;
+    const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/topics?pageSize=100&fields=${TOPICS_FIELDS}`;
     return await this.fetchAllPages(url, accessToken, 'topic', options);
   },
 
@@ -111,7 +133,7 @@ export const GoogleRepository = {
       '',
       htmlBody
     ];
-    
+
     const rawEmail = emailLines.join('\r\n');
     const base64UrlEmail = btoa(unescape(encodeURIComponent(rawEmail)))
       .replace(/\+/g, '-')

@@ -197,182 +197,182 @@ export class ClassroomService {
       topics: new Set()
     };
 
-    const processCourse = async (course) => {
-      const courseToken = (typeof reqOptions.getToken === 'function' ? reqOptions.getToken() : null) || accessToken;
-      try {
-        const [cwRes, subRes, annRes, matRes, topicsRes] = await Promise.allSettled([
-          GoogleRepository.fetchCoursework(courseToken, course.id, reqOptions),
-          GoogleRepository.fetchSubmissions(courseToken, course.id, reqOptions),
-          GoogleRepository.fetchAnnouncements(courseToken, course.id, reqOptions),
-          GoogleRepository.fetchMaterials(courseToken, course.id, reqOptions),
-          GoogleRepository.fetchTopics(courseToken, course.id, reqOptions)
-        ]);
-
-        // Propagate auth/abort errors immediately instead of masking them
-        for (const settled of [cwRes, subRes, annRes, matRes, topicsRes]) {
-          if (settled.status === 'rejected') {
-            const reason = settled.reason;
-            if (reason?.name === 'AbortError' || reason instanceof AuthError || reason?.code === 401) {
-              throw reason;
-            }
-          }
+    // Flat bounded request pool (max 10 concurrent Google Classroom requests across all courses)
+    // avoids bursting 25+ requests at once (prevents 429 rate-limit backoff delays) while eliminating
+    // head-of-line blocking when one course has many paginated items.
+    const MAX_CONCURRENT_FEED_REQUESTS = 10;
+    const perCourseRaw = new Map(
+      coursesToFetch.map((course) => [
+        course.id,
+        {
+          course,
+          coursework: [],
+          submissions: [],
+          announcements: [],
+          materials: [],
+          topics: [],
+          submissionsFailed: false
         }
+      ])
+    );
 
-        const rawCW = cwRes.status === 'fulfilled' ? cwRes.value : [];
-        const rawSub = subRes.status === 'fulfilled' ? subRes.value : [];
-        const rawAnn = annRes.status === 'fulfilled' ? annRes.value : [];
-        const rawMat = matRes.status === 'fulfilled' ? matRes.value : [];
-        const rawTopics = topicsRes.status === 'fulfilled' ? topicsRes.value : [];
+    const feedTasks = [];
+    for (const course of coursesToFetch) {
+      feedTasks.push(
+        { course, feed: 'coursework', fn: (tok) => GoogleRepository.fetchCoursework(tok, course.id, reqOptions) },
+        { course, feed: 'submissions', fn: (tok) => GoogleRepository.fetchSubmissions(tok, course.id, reqOptions) },
+        { course, feed: 'announcements', fn: (tok) => GoogleRepository.fetchAnnouncements(tok, course.id, reqOptions) },
+        { course, feed: 'materials', fn: (tok) => GoogleRepository.fetchMaterials(tok, course.id, reqOptions) },
+        { course, feed: 'topics', fn: (tok) => GoogleRepository.fetchTopics(tok, course.id, reqOptions) }
+      );
+    }
 
-        const courseworkFailed = cwRes.status === 'rejected';
-        const submissionsFailed = subRes.status === 'rejected';
-        const announcementsFailed = annRes.status === 'rejected';
-        const materialsFailed = matRes.status === 'rejected';
-        const topicsFailed = topicsRes.status === 'rejected';
+    let taskCursor = 0;
+    let fatalError = null;
+    const workerCount = Math.min(MAX_CONCURRENT_FEED_REQUESTS, feedTasks.length);
 
-        if (courseworkFailed) failedFeeds.coursework.add(course.id);
-        if (submissionsFailed) failedFeeds.submissions.add(course.id);
-        if (announcementsFailed) failedFeeds.announcements.add(course.id);
-        if (materialsFailed) failedFeeds.materials.add(course.id);
-        if (topicsFailed) failedFeeds.topics.add(course.id);
-
-        const submissionMap = new Map(rawSub.map(sub => [sub.courseWorkId, sub]));
-        const courseDetails = courseMap.get(course.id) || { name: course.name, color: 'blue', code: 'CLASSROOM' };
-
-        // 1. Process Assignments
-        const pad = (n) => String(n).padStart(2, '0');
-        const mappedAssignments = rawCW.map(cw => {
-          const submission = submissionMap.get(cw.id);
-          let apiStatus = submissionsFailed ? null : 'todo';
-          if (submission) {
-            const state = submission.state; // TURNED_IN, RETURNED
-            if (state === 'TURNED_IN' || state === 'RETURNED') {
-              apiStatus = 'done';
-            }
-          }
-
-          let formattedDueDate = '';
-          if (cw.dueDate?.year && cw.dueDate?.month && cw.dueDate?.day) {
-            if (cw.dueTime) {
-              const utcMs = Date.UTC(
-                cw.dueDate.year,
-                cw.dueDate.month - 1,
-                cw.dueDate.day,
-                cw.dueTime.hours || 0,
-                cw.dueTime.minutes || 0,
-                cw.dueTime.seconds || 0
-              );
-              formattedDueDate = new Date(utcMs).toISOString();
-            } else {
-              // Google Classroom date-only due date (no dueTime) represents the local calendar day
-              formattedDueDate = `${cw.dueDate.year}-${pad(cw.dueDate.month)}-${pad(cw.dueDate.day)}`;
-            }
-          }
-
-          return {
-            id: cw.id,
-            title: cw.title || 'Untitled Assignment',
-            course: courseDetails.name,
-            courseCode: courseDetails.code,
-            dueDate: formattedDueDate,
-            status: apiStatus,
-            points: typeof cw.maxPoints === 'number' ? cw.maxPoints : null,
-            description: cw.description || '',
-            attachments: this.mapAttachments(cw.materials, cw.description),
-            courseColor: courseDetails.color,
-            courseId: course.id,
-            googleLink: sanitizeExternalUrl(cw.alternateLink),
-            topicId: cw.topicId || null,
-            creationTime: cw.creationTime || new Date().toISOString(),
-            updateTime: cw.updateTime || new Date().toISOString(),
-            updatedAt: cw.updateTime || cw.creationTime || new Date().toISOString()
-          };
-        });
-
-        // 2. Process Announcements
-        const mappedAnnouncements = rawAnn.map(ann => {
-          const text = ann.text || '';
-          const firstLine = text.split('\n')[0].trim();
-          const title = firstLine.substring(0, 80) + (firstLine.length > 80 ? '...' : '') || 'Announcement';
-
-          return {
-            id: ann.id,
-            courseId: course.id,
-            course: courseDetails.name,
-            courseCode: courseDetails.code,
-            courseColor: courseDetails.color,
-            type: 'announcement',
-            title: title,
-            description: text,
-            creationTime: ann.creationTime || new Date().toISOString(),
-            attachments: this.mapAttachments(ann.materials, text),
-            googleLink: sanitizeExternalUrl(ann.alternateLink)
-          };
-        });
-
-        // 3. Process Course Materials
-        const mappedMaterials = rawMat.map(mat => {
-          return {
-            id: mat.id,
-            courseId: course.id,
-            course: courseDetails.name,
-            courseCode: courseDetails.code,
-            courseColor: courseDetails.color,
-            type: 'material',
-            title: mat.title || 'Course Material',
-            description: mat.description || '',
-            creationTime: mat.creationTime || new Date().toISOString(),
-            attachments: this.mapAttachments(mat.materials, mat.description),
-            googleLink: sanitizeExternalUrl(mat.alternateLink),
-            topicId: mat.topicId || null
-          };
-        });
-
-        const mappedTopics = rawTopics.map(t => ({
-          id: t.topicId,
-          courseId: course.id,
-          name: t.name
-        }));
-
-        return {
-          assignments: mappedAssignments,
-          resources: [...mappedAnnouncements, ...mappedMaterials],
-          topics: mappedTopics
-        };
-
-      } catch (e) {
-        if (e?.name === 'AbortError' || e instanceof AuthError || e?.code === 401) {
-          throw e;
-        }
-        logger.error(`Error processing course: ${course.name}`, e);
-        failedFeeds.coursework.add(course.id);
-        failedFeeds.submissions.add(course.id);
-        failedFeeds.announcements.add(course.id);
-        failedFeeds.materials.add(course.id);
-        failedFeeds.topics.add(course.id);
-        return { assignments: [], resources: [], topics: [] };
-      }
-    };
-
-    const concurrencyLimit = Math.min(5, coursesToFetch.length);
-    const results = new Array(coursesToFetch.length);
-    let cursor = 0;
-
-    const runWorker = async () => {
-      while (cursor < coursesToFetch.length) {
+    const runFeedWorker = async () => {
+      while (!fatalError && taskCursor < feedTasks.length) {
         if (reqOptions.signal?.aborted) {
           const abortErr = new Error('Classroom sync aborted');
           abortErr.name = 'AbortError';
+          fatalError = abortErr;
           throw abortErr;
         }
-        const index = cursor++;
-        results[index] = await processCourse(coursesToFetch[index]);
+        const task = feedTasks[taskCursor++];
+        const courseToken = (typeof reqOptions.getToken === 'function' ? reqOptions.getToken() : null) || accessToken;
+        try {
+          const data = await task.fn(courseToken);
+          const bucket = perCourseRaw.get(task.course.id);
+          if (bucket) {
+            bucket[task.feed] = Array.isArray(data) ? data : [];
+          }
+        } catch (reason) {
+          if (reason?.name === 'AbortError' || reason instanceof AuthError || reason?.code === 401) {
+            fatalError = reason;
+            throw reason;
+          }
+          logger.error(`Error fetching ${task.feed} for course: ${task.course.name}`, reason);
+          failedFeeds[task.feed].add(task.course.id);
+          if (task.feed === 'submissions') {
+            const bucket = perCourseRaw.get(task.course.id);
+            if (bucket) bucket.submissionsFailed = true;
+          }
+        }
       }
     };
 
-    if (concurrencyLimit > 0) {
-      await Promise.all(Array.from({ length: concurrencyLimit }, () => runWorker()));
+    if (workerCount > 0) {
+      await Promise.all(Array.from({ length: workerCount }, () => runFeedWorker()));
     }
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const results = coursesToFetch.map((course) => {
+      const bucket = perCourseRaw.get(course.id);
+      const rawCW = bucket?.coursework || [];
+      const rawSub = bucket?.submissions || [];
+      const rawAnn = bucket?.announcements || [];
+      const rawMat = bucket?.materials || [];
+      const rawTopics = bucket?.topics || [];
+      const submissionsFailed = Boolean(bucket?.submissionsFailed);
+
+      const submissionMap = new Map(rawSub.map(sub => [sub.courseWorkId, sub]));
+      const courseDetails = courseMap.get(course.id) || { name: course.name, color: 'blue', code: 'CLASSROOM' };
+
+      const mappedAssignments = rawCW.map(cw => {
+        const submission = submissionMap.get(cw.id);
+        let apiStatus = submissionsFailed ? null : 'todo';
+        if (submission) {
+          const state = submission.state;
+          if (state === 'TURNED_IN' || state === 'RETURNED') {
+            apiStatus = 'done';
+          }
+        }
+
+        let formattedDueDate = '';
+        if (cw.dueDate?.year && cw.dueDate?.month && cw.dueDate?.day) {
+          if (cw.dueTime) {
+            const utcMs = Date.UTC(
+              cw.dueDate.year,
+              cw.dueDate.month - 1,
+              cw.dueDate.day,
+              cw.dueTime.hours || 0,
+              cw.dueTime.minutes || 0,
+              cw.dueTime.seconds || 0
+            );
+            formattedDueDate = new Date(utcMs).toISOString();
+          } else {
+            formattedDueDate = `${cw.dueDate.year}-${pad(cw.dueDate.month)}-${pad(cw.dueDate.day)}`;
+          }
+        }
+
+        return {
+          id: cw.id,
+          title: cw.title || 'Untitled Assignment',
+          course: courseDetails.name,
+          courseCode: courseDetails.code,
+          dueDate: formattedDueDate,
+          status: apiStatus,
+          points: typeof cw.maxPoints === 'number' ? cw.maxPoints : null,
+          description: cw.description || '',
+          attachments: this.mapAttachments(cw.materials, cw.description),
+          courseColor: courseDetails.color,
+          courseId: course.id,
+          googleLink: sanitizeExternalUrl(cw.alternateLink),
+          topicId: cw.topicId || null,
+          creationTime: cw.creationTime || new Date().toISOString(),
+          updateTime: cw.updateTime || new Date().toISOString(),
+          updatedAt: cw.updateTime || cw.creationTime || new Date().toISOString()
+        };
+      });
+
+      const mappedAnnouncements = rawAnn.map(ann => {
+        const text = ann.text || '';
+        const firstLine = text.split('\n')[0].trim();
+        const title = firstLine.substring(0, 80) + (firstLine.length > 80 ? '...' : '') || 'Announcement';
+
+        return {
+          id: ann.id,
+          courseId: course.id,
+          course: courseDetails.name,
+          courseCode: courseDetails.code,
+          courseColor: courseDetails.color,
+          type: 'announcement',
+          title: title,
+          description: text,
+          creationTime: ann.creationTime || new Date().toISOString(),
+          attachments: this.mapAttachments(ann.materials, text),
+          googleLink: sanitizeExternalUrl(ann.alternateLink)
+        };
+      });
+
+      const mappedMaterials = rawMat.map(mat => ({
+        id: mat.id,
+        courseId: course.id,
+        course: courseDetails.name,
+        courseCode: courseDetails.code,
+        courseColor: courseDetails.color,
+        type: 'material',
+        title: mat.title || 'Course Material',
+        description: mat.description || '',
+        creationTime: mat.creationTime || new Date().toISOString(),
+        attachments: this.mapAttachments(mat.materials, mat.description),
+        googleLink: sanitizeExternalUrl(mat.alternateLink),
+        topicId: mat.topicId || null
+      }));
+
+      const mappedTopics = rawTopics.map(t => ({
+        id: t.topicId,
+        courseId: course.id,
+        name: t.name
+      }));
+
+      return {
+        assignments: mappedAssignments,
+        resources: [...mappedAnnouncements, ...mappedMaterials],
+        topics: mappedTopics
+      };
+    });
 
     const assignments = results.map(r => r?.assignments || []).flat();
     const resources = results.map(r => r?.resources || []).flat();

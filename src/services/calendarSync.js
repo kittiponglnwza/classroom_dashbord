@@ -17,6 +17,21 @@ const CALENDAR_EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/pr
 const TIMEZONE = 'Asia/Bangkok';
 const SOURCE_TAG = 'classroom-hub';
 const MAX_CALENDAR_REMINDER_MINUTES = 40320; // Google Calendar API limit: 4 weeks (28 days)
+const CALENDAR_SYNC_CONCURRENCY = 5;
+
+async function runWithConcurrency(items, concurrency, worker) {
+  if (!items || items.length === 0) return;
+  let cursor = 0;
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < items.length) {
+        const current = items[cursor++];
+        await worker(current);
+      }
+    })
+  );
+}
 
 const DAY_TO_RRULE = { mon: 'MO', tue: 'TU', wed: 'WE', thu: 'TH', fri: 'FR', sat: 'SA', sun: 'SU' };
 const DAY_TO_JS_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
@@ -488,53 +503,60 @@ export async function syncClassroomDataToCalendar(
   const activeKeys = new Set(desiredEvents.map(d => d.key));
 
   try {
-    // 4. Reconcile against actual Google Calendar events (deletes orphaned/deleted items + deduplicates!)
+    // 4. Reconcile against actual Google Calendar events (collect all deletes & run concurrently)
     const { remoteByKey, unkeyedIds } = await listRemoteHubEvents(tokenRef);
+    const pendingDeletes = [];
+    const seenDeleteIds = new Set();
+    const enqueueDelete = (eventId, label) => {
+      if (!eventId || seenDeleteIds.has(eventId)) return;
+      seenDeleteIds.add(eventId);
+      pendingDeletes.push({ eventId, label });
+    };
 
     for (const [key, remoteList] of remoteByKey.entries()) {
       if (!activeKeys.has(key)) {
         for (const ev of remoteList) {
-          await deleteRemoteEventById(tokenRef, ev.id, key);
+          enqueueDelete(ev.id, key);
         }
         delete map[key];
       } else {
         const mappedId = map[key]?.eventId;
         const keeper = remoteList.find(ev => ev.id === mappedId) || remoteList[0];
-        // Purge all extra duplicates of this key on Google Calendar
         for (const ev of remoteList) {
           if (ev.id !== keeper.id) {
-            await deleteRemoteEventById(tokenRef, ev.id, `${key} (duplicate)`);
+            enqueueDelete(ev.id, `${key} (duplicate)`);
           }
         }
-        // Adopt existing remote event into map if local map lost track (prevents multi-browser dupes)
         if (!map[key] || map[key].eventId !== keeper.id) {
           map[key] = { eventId: keeper.id, sig: null };
         }
       }
     }
 
-    // Delete any unkeyed hub events that aren't validly tracked in local map
     const validMappedIds = new Set(Object.values(map).map(m => m?.eventId).filter(Boolean));
     for (const orphanId of unkeyedIds) {
       if (!validMappedIds.has(orphanId)) {
-        await deleteRemoteEventById(tokenRef, orphanId, 'orphan');
+        enqueueDelete(orphanId, 'orphan');
       }
     }
 
-    // Clean up any stale local map entries whose keys are no longer active
     for (const key of Object.keys(map)) {
       if (!activeKeys.has(key)) {
         if (map[key]?.eventId) {
-          await deleteRemoteEventById(tokenRef, map[key].eventId, key);
+          enqueueDelete(map[key].eventId, key);
         }
         delete map[key];
       }
     }
 
-    // 5. Upsert active events (skipping unchanged signatures)
-    for (const { key, body } of desiredEvents) {
-      await upsertEvent(tokenRef, key, body, map);
-    }
+    await runWithConcurrency(pendingDeletes, CALENDAR_SYNC_CONCURRENCY, ({ eventId, label }) =>
+      deleteRemoteEventById(tokenRef, eventId, label)
+    );
+
+    // 5. Upsert active events concurrently (unchanged signatures skip network immediately)
+    await runWithConcurrency(desiredEvents, CALENDAR_SYNC_CONCURRENCY, ({ key, body }) =>
+      upsertEvent(tokenRef, key, body, map)
+    );
 
     saveEventMap(lowerEmail, map);
     logger.info(`[Calendar Sync] Sync complete. ${activeKeys.size} events tracked.`);
@@ -565,20 +587,19 @@ export async function resetCalendarEvents(accessToken, email) {
       for (const ev of list) allIds.add(ev.id);
     }
 
-    // Also include any IDs still in local map just in case
     const localMap = loadEventMap(lowerEmail);
     for (const item of Object.values(localMap)) {
       if (item?.eventId) allIds.add(item.eventId);
     }
 
-    for (const eventId of allIds) {
+    await runWithConcurrency(Array.from(allIds), CALENDAR_SYNC_CONCURRENCY, async (eventId) => {
       try {
         await deleteRemoteEventById(tokenRef, eventId, `reset:${eventId}`);
         deletedCount++;
       } catch (err) {
         logger.warn(`[Calendar Sync] Failed to delete orphaned event ${eventId}`, err.message);
       }
-    }
+    });
 
     saveEventMap(lowerEmail, {});
     logger.info(`[Calendar Sync] Calendar reset complete. Deleted ${deletedCount} events from Google Calendar.`);
