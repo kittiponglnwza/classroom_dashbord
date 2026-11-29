@@ -201,6 +201,17 @@ export default function AssignmentDetail() {
   return (
     <div className="space-y-6">
       <PageHeader
+        backAction={
+          <button
+            type="button"
+            onClick={handleBack}
+            data-testid="assignment-back-button"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3 h-8 rounded-lg transition-colors cursor-pointer"
+          >
+            <ArrowLeft size={14} strokeWidth={1.5} />
+            <span>{getBackLabel()}</span>
+          </button>
+        }
         breadcrumbs={[
           sourceCrumb,
           ...(course ? [{ label: course, to: `/courses?selected=${encodeURIComponent(course)}&tab=assignments` }] : []),
@@ -210,22 +221,13 @@ export default function AssignmentDetail() {
         description={courseCode ? `${courseCode} • ${course}` : course}
         actions={
           <>
-            <button
-              type="button"
-              onClick={handleBack}
-              data-testid="assignment-back-button"
-              className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer"
-            >
-              <ArrowLeft size={14} />
-              <span>{getBackLabel()}</span>
-            </button>
             {course && (
               <Link
                 to={`/courses?selected=${encodeURIComponent(course)}&tab=assignments`}
                 state={{ from: `${location.pathname}${location.search}` }}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary-bright)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3.5 py-2.5 rounded-xl transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary-bright)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3.5 h-9 rounded-lg transition-colors"
               >
-                <BookOpen size={14} />
+                <BookOpen size={14} strokeWidth={1.5} />
                 <span>{t('openCoursePage', lang)}</span>
               </Link>
             )}

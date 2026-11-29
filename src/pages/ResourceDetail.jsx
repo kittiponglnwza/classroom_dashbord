@@ -152,6 +152,17 @@ export default function ResourceDetail() {
   return (
     <div className="space-y-6">
       <PageHeader
+        backAction={
+          <button
+            type="button"
+            onClick={handleBack}
+            data-testid="resource-back-button"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3 h-8 rounded-lg transition-colors cursor-pointer"
+          >
+            <ArrowLeft size={14} strokeWidth={1.5} />
+            <span>{getBackLabel()}</span>
+          </button>
+        }
         breadcrumbs={[
           sourceCrumb,
           ...(course ? [{ label: course, to: courseResourcesUrl }] : []),
@@ -161,17 +172,7 @@ export default function ResourceDetail() {
         description={courseCode && courseCode !== 'CLASSROOM' ? `${courseCode} • ${course}` : course}
         actions={
           <>
-            <button
-              type="button"
-              onClick={handleBack}
-              data-testid="resource-back-button"
-              className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3.5 h-9 rounded-lg transition-colors cursor-pointer"
-            >
-              <ArrowLeft size={14} strokeWidth={1.5} />
-              <span>{getBackLabel()}</span>
-            </button>
-
-            {course && (
+            {course && !fromPath.startsWith('/courses') && (
               <Link
                 to={courseResourcesUrl}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary-bright)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3.5 h-9 rounded-lg transition-colors"

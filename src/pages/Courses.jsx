@@ -646,6 +646,21 @@ export default function Courses() {
     return (
       <div className="space-y-6">
         <PageHeader
+          backAction={
+            <button
+              type="button"
+              onClick={handleBackToAllCourses}
+              data-testid="course-back-button"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3 h-8 rounded-lg cursor-pointer transition-colors"
+            >
+              <ArrowLeft size={14} strokeWidth={1.5} />
+              <span>
+                {location.state?.from === '/'
+                  ? t('backToHome', lang)
+                  : (lang === 'en' ? 'Back to All Courses' : 'กลับไปที่รายวิชาทั้งหมด')}
+              </span>
+            </button>
+          }
           breadcrumbs={[
             { label: t('courses', lang), onClick: () => setSearchParams({}) },
             { label: selectedCourseObj.code || (lang === 'en' ? 'Course Details' : 'รายละเอียดรายวิชา') }
@@ -666,20 +681,6 @@ export default function Courses() {
           }
           actions={
             <>
-              <button
-                type="button"
-                onClick={handleBackToAllCourses}
-                data-testid="course-back-button"
-                className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-3.5 py-2.5 rounded-xl cursor-pointer transition-colors"
-              >
-                <ArrowLeft size={14} />
-                <span>
-                  {location.state?.from === '/'
-                    ? t('backToHome', lang)
-                    : (lang === 'en' ? 'Back to All Courses' : 'กลับไปที่รายวิชาทั้งหมด')}
-                </span>
-              </button>
-
               {location.state?.from && location.state.from !== '/courses' && (
                 <button
                   type="button"
