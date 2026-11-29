@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Layout from '../../../src/components/Layout';
+import AttachmentRow from '../../../src/components/AttachmentRow';
 import { AuthContext } from '../../../src/contexts/AuthContext';
 import { SettingsProvider } from '../../../src/contexts/SettingsContext';
 import { ToastProvider } from '../../../src/contexts/ToastContext';
@@ -325,5 +326,68 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     expect(sentBody.driveFiles).toHaveLength(1);
     expect(sentBody.driveFiles[0].name).toBe('Sprint1_Template.pdf');
     expect(sentBody.driveFiles[0].driveFileId).toBe('1SprintTemplateDriveId12345');
+  });
+
+  it('opens Study Assistant directly and sends Drive file when clicking Ask AI on an AttachmentRow while preserving Google Drive File label', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          reply: 'สรุปเนื้อหา Week 1 Generative AI เรียบร้อยครับ',
+          interactionId: 'inter_att_row_1',
+          model: 'gemini-3.5-flash-lite',
+          fetchedRemoteFiles: ['GENAI-2026-W01-Intro.pdf'],
+        }),
+    });
+    globalThis.fetch = fetchMock;
+
+    localStorage.setItem('classroom_hub_language', 'en');
+    saveToken('mock-oauth-token');
+
+    render(
+      <MemoryRouter initialEntries={['/courses']}>
+        <AuthContext.Provider value={mockAuthValue}>
+          <SettingsProvider>
+            <ToastProvider>
+              <ClassroomContext.Provider value={mockClassroomValue}>
+                <ClassroomUIContext.Provider value={mockUiValue}>
+                  <Layout>
+                    <AttachmentRow
+                      attachment={{
+                        name: 'GENAI-2026-W01-Intro.pdf',
+                        size: 'Google Drive File',
+                        link: 'https://drive.google.com/file/d/1GenAiIntroWeek01FileId/view',
+                      }}
+                      course="Generative AI"
+                      sourceTitle="Week 1: Introduction to Generative AI"
+                      sourceKind="resource"
+                      lang="en"
+                      testIdPrefix="resource-attachment"
+                      index={0}
+                    />
+                  </Layout>
+                </ClassroomUIContext.Provider>
+              </ClassroomContext.Provider>
+            </ToastProvider>
+          </SettingsProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('GENAI-2026-W01-Intro.pdf')).toBeInTheDocument();
+    expect(screen.getByText('Google Drive File')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('resource-attachment-ask-ai-0'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Study Assistant' })).toBeInTheDocument();
+      expect(screen.getByText(/สรุปเนื้อหา Week 1 Generative AI เรียบร้อยครับ/)).toBeInTheDocument();
+    });
+
+    const [, opts] = fetchMock.mock.calls[0];
+    const sentBody = JSON.parse(opts.body);
+    expect(sentBody.driveFiles).toHaveLength(1);
+    expect(sentBody.driveFiles[0].driveFileId).toBe('1GenAiIntroWeek01FileId');
   });
 });

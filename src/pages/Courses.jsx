@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import AssignmentCard from '../components/AssignmentCard';
+import AttachmentRow from '../components/AttachmentRow';
 import PageHeader from '../components/PageHeader';
 import SectionHeader from '../components/SectionHeader';
 import {
@@ -194,28 +195,25 @@ function ResourceCard({
       </div>
 
       {attachments && attachments.length > 0 && (
-        <div className="border-t border-[var(--border)] pt-3.5 mt-4 space-y-1.5">
-          <span className="text-[11px] text-[var(--text-muted)] font-medium block mb-1">
+        <div className="border-t border-[var(--border)] pt-3.5 mt-4 space-y-2">
+          <span className="text-[11px] text-[var(--text-muted)] font-medium block">
             {lang === 'en' ? `Attachments (${attachments.length})` : `ไฟล์แนบ (${attachments.length})`}
           </span>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {attachments.map((att, idx) => {
               const safeAttLink = sanitizeExternalUrl(att.link);
               if (!safeAttLink) return null;
               return (
-                <a
+                <AttachmentRow
                   key={idx}
-                  href={safeAttLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-2 rounded-lg bg-[var(--app-bg)] border border-[var(--border)] hover:border-[var(--border-strong)] text-xs text-[var(--text-primary)] transition-colors"
-                >
-                  <div className="flex items-center gap-2 truncate">
-                    <ExternalLink size={13} strokeWidth={1.5} className="text-[var(--primary-bright)] shrink-0" />
-                    <span className="truncate font-medium">{att.name}</span>
-                  </div>
-                  <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0 ml-2">{att.size}</span>
-                </a>
+                  attachment={att}
+                  course={resource.course || ''}
+                  sourceTitle={title}
+                  sourceKind="resource"
+                  lang={lang}
+                  testIdPrefix="resource-attachment"
+                  index={idx}
+                />
               );
             })}
           </div>

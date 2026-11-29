@@ -282,11 +282,10 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   }, [visibleAssignments, visibleResources]);
 
   const cachedExams = useMemo(() => {
-    if (!isOpen) return [];
     const res = examRepository.getCachedExams(activeEmail);
     if (!res.success || !res.data) return [];
     return [...(res.data.exams || []), ...(res.data.manualExams || [])];
-  }, [activeEmail, isOpen]);
+  }, [activeEmail]);
 
   const pendingTaskCount = useMemo(
     () => visibleAssignments.filter((a) => a && a.status !== 'done' && a.status !== 'read').length,
