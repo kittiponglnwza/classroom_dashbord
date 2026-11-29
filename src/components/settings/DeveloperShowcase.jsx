@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   ExternalLink,
   Mail,
@@ -70,14 +70,20 @@ export default function DeveloperShowcase({
 }) {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const copyTimerRef = useRef(null);
   const isTh = lang === 'th';
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   const handleCopyEmail = async () => {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(devInfo.email);
         setCopiedEmail(true);
-        setTimeout(() => setCopiedEmail(false), 2400);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopiedEmail(false), 2400);
       }
     } catch {
       // Ignore clipboard failures silently; mailto link remains available

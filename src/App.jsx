@@ -1,5 +1,5 @@
 import { useState, useEffect, Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
 import ConsentAwareAnalytics from './components/ConsentAwareAnalytics';
 import Layout from './components/Layout';
 import { Globe, AlertCircle, ArrowLeft, GraduationCap } from 'lucide-react';
@@ -25,7 +25,6 @@ import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { ClassroomProvider } from './contexts/ClassroomContext';
 import { ClassroomUIProvider } from './contexts/ClassroomUIContext';
-import ErrorBoundary from './components/ErrorBoundary';
 import CookieConsentBanner from './components/CookieConsentBanner';
 
 function NotFoundView({ lang }) {
@@ -277,6 +276,7 @@ function AppContent() {
             <Route path="/resources/:id" element={<ResourceDetail />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/exam-room" element={<ExamRoom />} />
+            <Route path="/exams" element={<Navigate to="/exam-room" replace />} />
             <Route path="/schedule" element={<Schedule />} />
             <Route
               path="/academic"
@@ -297,21 +297,19 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <Router>
-        <AuthProvider>
-          <SettingsProvider>
-            <ToastProvider>
-              <ClassroomProvider>
-                <ClassroomUIProvider>
-                  <AppContent />
-                  <ConsentAwareAnalytics />
-                </ClassroomUIProvider>
-              </ClassroomProvider>
-            </ToastProvider>
-          </SettingsProvider>
-        </AuthProvider>
-      </Router>
-    </ErrorBoundary>
+    <Router>
+      <AuthProvider>
+        <SettingsProvider>
+          <ToastProvider>
+            <ClassroomProvider>
+              <ClassroomUIProvider>
+                <AppContent />
+                <ConsentAwareAnalytics />
+              </ClassroomUIProvider>
+            </ClassroomProvider>
+          </ToastProvider>
+        </SettingsProvider>
+      </AuthProvider>
+    </Router>
   );
 }

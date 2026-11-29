@@ -468,7 +468,7 @@ export function evaluateExamCandidates({
             priority,
             payload: DiscordMessageBuilder.buildExamChangeAlert(null, 'exam_cancelled', prevExam, timeZone),
             historyTitle: `Exam removed from schedule: '${prevExam.courseName || prevExam.courseCode}'`,
-            targetPath: '/exams'
+            targetPath: '/exam-room'
           });
         }
         continue;
@@ -488,7 +488,7 @@ export function evaluateExamCandidates({
           priority,
           payload: DiscordMessageBuilder.buildExamChangeAlert(currExam, 'exam_changed', prevExam, timeZone),
           historyTitle: `Exam schedule updated: '${currExam.subjectName || currExam.courseName || currExam.courseCode}'`,
-          targetPath: '/exams'
+          targetPath: '/exam-room'
         });
       }
     }
@@ -531,7 +531,7 @@ export function evaluateExamCandidates({
           diffDays === 0
             ? `Exam today: '${subjName}'`
             : `Exam countdown (${diffDays}d left): '${subjName}'`,
-        targetPath: '/exams'
+        targetPath: '/exam-room'
       });
     }
   }

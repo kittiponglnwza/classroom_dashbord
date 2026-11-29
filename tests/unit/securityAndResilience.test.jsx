@@ -9,6 +9,8 @@ import {
 } from '../../api/_lib/security.js';
 import { syncManager } from '../../src/services/SyncManager';
 import CloudScriptPanel from '../../src/components/settings/CloudScriptPanel';
+import { evaluateExamCandidates } from '../../src/services/notifications/NotificationEngine';
+import { buildKmutnbRegBookmarklet } from '../../src/services/parsers/kmutnbRegParser';
 
 describe('Shared Serverless Security Library (api/_lib/security.js)', () => {
   it('enforces origin, sec-fetch-site, and ALLOWED_ORIGINS allowlist', () => {
@@ -120,5 +122,38 @@ describe('SyncManager & Lazy CloudScriptPanel Resilience', () => {
       expect(getAppsScript).toHaveBeenCalledTimes(1);
       expect(writeText).toHaveBeenCalledWith('// Generated 24/7 Apps Script');
     });
+  });
+
+  it('routes exam countdown notifications to /exam-room (never broken /exams) and hardens bookmarklet window.open', () => {
+    const now = new Date('2026-12-07T09:00:00+07:00');
+    const { candidates } = evaluateExamCandidates({
+      exams: [
+        {
+          id: 'ex-1',
+          courseCode: '040613100',
+          subjectName: 'Algorithms',
+          date: '10/12/2026',
+          rawIsoDate: '2026-12-10',
+          time: '09:00-12:00',
+          room: '78-502',
+          seat: 'A10',
+        },
+      ],
+      manualExams: [],
+      alertSettings: {
+        examCountdownEnabled: true,
+        exam3Days: true,
+        timezone: 'Asia/Bangkok',
+      },
+      now,
+    });
+
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const candidate of candidates) {
+      expect(candidate.targetPath).toBe('/exam-room');
+    }
+
+    const bookmarklet = buildKmutnbRegBookmarklet('https://classrooms-hub.vercel.app');
+    expect(decodeURIComponent(bookmarklet)).toContain("'_blank','noopener'");
   });
 });

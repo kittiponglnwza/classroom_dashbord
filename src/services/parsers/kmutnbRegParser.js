@@ -1085,7 +1085,7 @@ export function parseKmutnbRegInput(rawInput, existingCourses = []) {
  */
 export function buildKmutnbRegBookmarklet(targetOrigin) {
   const safeOrigin = String(targetOrigin || 'https://classrooms-hub.vercel.app').replace(/\/+$/, '');
-  const code = `(()=>{try{if(!location.hostname.includes('kmutnb.ac.th')){alert('กรุณากดปุ่มนี้ขณะเปิดหน้า reg.kmutnb.ac.th (ตารางเรียน/สอบ หรือ ผลการศึกษา)');return;}const main=document.querySelector('main,.content,.container-fluid,table')?.closest('main,section,div')||document.body;const raw=(main.innerText||document.body.innerText||'').trim();if(!raw){alert('ไม่พบข้อมูลบนหน้านี้');return;}const bytes=new TextEncoder().encode(raw);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));const payload=btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');window.open('${safeOrigin}/academic#reg-import='+payload,'_blank');}catch(e){alert('ไม่สามารถดึงข้อมูลได้: '+e.message);}})();`;
+  const code = `(()=>{try{if(!location.hostname.includes('kmutnb.ac.th')){alert('กรุณากดปุ่มนี้ขณะเปิดหน้า reg.kmutnb.ac.th (ตารางเรียน/สอบ หรือ ผลการศึกษา)');return;}const main=document.querySelector('main,.content,.container-fluid,table')?.closest('main,section,div')||document.body;const raw=(main.innerText||document.body.innerText||'').trim();if(!raw){alert('ไม่พบข้อมูลบนหน้านี้');return;}const bytes=new TextEncoder().encode(raw);let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));const payload=btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');window.open('${safeOrigin}/academic#reg-import='+payload,'_blank','noopener');}catch(e){alert('ไม่สามารถดึงข้อมูลได้: '+e.message);}})();`;
   return `javascript:${encodeURIComponent(code)}`;
 }
 

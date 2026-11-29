@@ -352,7 +352,7 @@ export async function runExamCountdownPreview(toEmail, webhookUrlOverride = '') 
         type: 'discord_exam_preview',
         channel: 'discord',
         status: 'delivered',
-        targetPath: '/exams',
+        targetPath: '/exam-room',
       },
       toEmail
     );

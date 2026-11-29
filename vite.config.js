@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -54,7 +55,8 @@ const resolveGitCommit = () => {
   }
 }
 
-const APP_VERSION = '1.2.2'
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+const APP_VERSION = pkg.version || '1.2.2'
 const APP_COMMIT = resolveGitCommit()
 const APP_BUILD_TIME = new Date().toISOString()
 
@@ -146,7 +148,7 @@ export default defineConfig(({ mode }) => {
         navigateFallbackDenylist: [/^\/api\//, /^\/_vercel\//],
       },
       devOptions: {
-        enabled: true,
+        enabled: false,
       },
     }),
   ],
