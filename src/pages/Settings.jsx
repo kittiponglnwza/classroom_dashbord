@@ -23,6 +23,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
+import { syncManager } from '../services/SyncManager';
 import { DiscordService } from '../services/DiscordService';
 import { getHiddenCourses, getAssignments, getSchedule, getResources } from '../utils/storage';
 import { examRepository } from '../repositories/examRepository';
@@ -133,6 +134,7 @@ export default function Settings() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [isResettingCalendar, setIsResettingCalendar] = useState(false);
   const [calendarSyncState, setCalendarSyncState] = useState(calendarSyncManager.state);
+  const [driveSyncState, setDriveSyncState] = useState(syncManager.state);
   const [resetMessage, setResetMessage] = useState('');
   const [backupFeedback, setBackupFeedback] = useState(null);
   const [showStorageBackup, setShowStorageBackup] = useState(false);
@@ -149,6 +151,10 @@ export default function Settings() {
 
   useEffect(() => {
     return calendarSyncManager.subscribe((st) => setCalendarSyncState(st));
+  }, []);
+
+  useEffect(() => {
+    return syncManager.subscribe((st) => setDriveSyncState(st));
   }, []);
 
   useEffect(() => {
@@ -216,8 +222,22 @@ export default function Settings() {
     void examCacheTick;
     void saveSuccess;
     void backupFeedback;
+    void driveSyncState;
     return getStorageUsageReport(activeUserEmail);
-  }, [activeUserEmail, examCacheTick, saveSuccess, backupFeedback]);
+  }, [activeUserEmail, examCacheTick, saveSuccess, backupFeedback, driveSyncState]);
+
+  useEffect(() => {
+    if (
+      isLoggedIn &&
+      accessToken &&
+      activeUserEmail &&
+      storageReport.pendingSyncCount > 0 &&
+      driveSyncState === 'idle' &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
+      syncManager.queueSync(accessToken, activeUserEmail, { debounceMs: 800, reason: 'settings_auto_flush' });
+    }
+  }, [isLoggedIn, accessToken, activeUserEmail, storageReport.pendingSyncCount, driveSyncState]);
 
   const handleExportBackup = () => {
     if (!activeUserEmail) return;
@@ -721,7 +741,14 @@ export default function Settings() {
                         <span className="text-xs sm:text-[13px] font-medium text-[var(--text-secondary)] group-hover:text-[var(--text-heading)] transition-colors truncate">
                           {isTh ? 'พื้นที่จัดเก็บและการสำรองข้อมูล' : 'Backup & storage'}
                         </span>
-                        {storageReport.pendingSyncCount > 0 && (
+                        {(driveSyncState === 'uploading' || driveSyncState === 'queued') ? (
+                          <span
+                            data-testid="pending-sync-badge"
+                            className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[var(--primary)]/10 border border-[var(--primary)]/25 text-[var(--primary-bright)] whitespace-nowrap"
+                          >
+                            {isTh ? 'กำลังซิงก์...' : 'Syncing...'}
+                          </span>
+                        ) : storageReport.pendingSyncCount > 0 && (
                           <span
                             data-testid="pending-sync-badge"
                             className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-amber-200 whitespace-nowrap"
