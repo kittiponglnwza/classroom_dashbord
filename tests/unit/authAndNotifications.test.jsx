@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../src/contexts/AuthContext';
 import { SettingsProvider, useSettings } from '../../src/contexts/SettingsContext';
@@ -20,7 +20,7 @@ import { calendarSyncManager } from '../../src/services/CalendarSyncManager';
 import { httpClient } from '../../src/utils/httpClient';
 import { syncManager } from '../../src/services/SyncManager';
 import {
-  setActiveEmail, getActiveEmail, saveToken, saveProfile, saveAssignments,
+  setActiveEmail, getActiveEmail, saveToken, getToken, saveProfile, saveAssignments,
   getSentNotifications, getNotificationHistory, saveDailyEmailLimit,
   addNotificationHistoryLog, setRememberMe, saveAcademicData, saveAlertSettings
 } from '../../src/utils/storage';
@@ -281,17 +281,16 @@ describe('Authentication Persistence & Consent Hints', () => {
 
     // User B clicks "Continue with Google" (or picks User B inside Google's chooser!)
     const continueBtn = screen.getByRole('button', { name: /Continue with Google/i });
-    await act(async () => {
-      fireEvent.click(continueBtn);
-      await new Promise((r) => setTimeout(r, 40));
-    });
+    fireEvent.click(continueBtn);
 
     // CRITICAL: User B's token must NEVER be used to sync User A's Drive or fetch User A's exams
+    await waitFor(() => {
+      expect(executeSyncSpy).toHaveBeenCalledWith('token-user-b', userB);
+      expect(fetchExamsSpy).toHaveBeenCalledWith('6704062699999', expect.anything(), expect.anything());
+      expect(getActiveEmail()).toBe(userB);
+    });
     expect(executeSyncSpy).not.toHaveBeenCalledWith('token-user-b', userA);
-    expect(executeSyncSpy).toHaveBeenCalledWith('token-user-b', userB);
     expect(fetchExamsSpy).not.toHaveBeenCalledWith('6704062611115', expect.anything(), expect.anything());
-    expect(fetchExamsSpy).toHaveBeenCalledWith('6704062699999', expect.anything(), expect.anything());
-    expect(getActiveEmail()).toBe(userB);
     view.unmount();
   });
 
@@ -312,7 +311,7 @@ describe('Authentication Persistence & Consent Hints', () => {
       };
     });
 
-    vi.spyOn(ClassroomService, 'fetchProfile').mockRejectedValue(new Error('Network failure'));
+    const fetchProfileSpy = vi.spyOn(ClassroomService, 'fetchProfile').mockRejectedValue(new Error('Network failure'));
     vi.spyOn(ClassroomService, 'fetchClassroomData').mockResolvedValue({
       courses: [], assignments: [], resources: [], topics: []
     });
@@ -321,13 +320,14 @@ describe('Authentication Persistence & Consent Hints', () => {
     window.history.pushState({}, '', '/');
     const view = render(<App />);
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
-      await new Promise((r) => setTimeout(r, 40));
-    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
 
     // Must return to Sign-In gate instead of exposing User A's workspace to an unverified token
-    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(fetchProfileSpy).toHaveBeenCalled();
+      expect(getToken()).toBeNull();
+      expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    });
     expect(executeSyncSpy).not.toHaveBeenCalled();
     view.unmount();
   });
