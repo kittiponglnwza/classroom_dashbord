@@ -23,6 +23,7 @@ import {
   triggerWeeklyDigestPreview
 } from '../utils/notifications';
 import { getMergedExams } from '../utils/examMerger';
+import { isKmutnbEmail } from '../utils/accountMode';
 import { examRepository } from '../repositories/examRepository';
 import { syncManager } from '../services/SyncManager';
 import { NotificationLedger } from '../services/notifications/NotificationLedger';
@@ -659,9 +660,13 @@ export default function DiscordAssistantPanel({
                   <SettingToggleRow
                     label={isTh ? 'นับถอยหลังวันสอบอัตโนมัติ (Exam Countdown)' : 'Examination Countdown'}
                     description={
-                      isTh
-                        ? 'ดึงข้อมูลรวมจาก SciBase, Reg มจพ. และรายการสอบที่เพิ่มเอง พร้อมห้องและเลขที่นั่ง'
-                        : 'Uses merged official SciBase, Reg, and manual exam records with room and seat'
+                      isKmutnbEmail(activeUserEmail)
+                        ? (isTh
+                            ? 'ดึงข้อมูลรวมจาก SciBase, Reg มจพ. และรายการสอบที่เพิ่มเอง พร้อมห้องและเลขที่นั่ง'
+                            : 'Uses merged official SciBase, Reg, and manual exam records with room and seat')
+                        : (isTh
+                            ? 'แจ้งเตือนนับถอยหลังวันสอบจากรายการสอบที่คุณบันทึกไว้ พร้อมเวลาและห้องสอบ'
+                            : 'Sends exam countdown alerts from your saved Midterm & Final exam schedule')
                     }
                     checked={alertSettings.examCountdownEnabled ?? true}
                     onChange={() => handleToggleSetting?.('examCountdownEnabled')}

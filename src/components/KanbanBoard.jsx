@@ -29,13 +29,13 @@ const KanbanBoard = React.memo(function KanbanBoard({ todoTasks, doingTasks, don
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 xl:gap-6">
       {columns.map(col => {
         const EmptyIcon = col.emptyIcon;
         return (
           <div
             key={col.key}
-            className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 lg:p-5 flex flex-col h-full min-h-[160px] lg:min-h-[420px]"
+            className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 xl:p-5 flex flex-col h-full min-h-[160px] xl:min-h-[420px]"
           >
             <div className="flex items-center justify-between mb-4 border-b border-[var(--border)] pb-3">
               <div className="flex items-center gap-2">

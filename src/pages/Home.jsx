@@ -128,9 +128,9 @@ export default function Home() {
       </section>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Left Column: Upcoming Deadlines & Recent Announcements */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="xl:col-span-2 space-y-6">
           <div className="space-y-3">
             <SectionHeader
               title={t('latestAssignments', lang)}
@@ -186,7 +186,7 @@ export default function Home() {
             />
 
             {recentAnnouncements.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {recentAnnouncements.map((ann) => {
                   const formattedDate = new Date(ann.creationTime).toLocaleDateString(lang === 'en' ? 'en-US' : 'th-TH', {
                     day: 'numeric',

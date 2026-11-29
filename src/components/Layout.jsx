@@ -98,7 +98,7 @@ export default function Layout({ children }) {
           ref={mainRef}
           id="main-content"
           tabIndex={-1}
-          className="main-scroll-container flex-1 overflow-y-auto overflow-x-hidden bg-[var(--app-bg)] px-4 pt-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:py-8 md:pb-8 focus:outline-none"
+          className="main-scroll-container flex-1 overflow-y-auto overflow-x-hidden bg-[var(--app-bg)] px-4 pt-4 pb-[max(6rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-7 xl:px-8 xl:py-8 md:pb-[max(5.5rem,env(safe-area-inset-bottom))] focus:outline-none"
         >
           <div className="max-w-[var(--page-max-width)] mx-auto w-full">
             {children}
@@ -112,7 +112,7 @@ export default function Layout({ children }) {
           data-testid="floating-assistant-trigger"
           onClick={() => setAssistantOpen(true)}
           aria-label={lang === 'en' ? 'Open Study Assistant chat' : 'เปิดแชทผู้ช่วยวางแผนการเรียน'}
-          className="fixed bottom-20 md:bottom-5 right-4 md:right-6 z-40 h-12 pl-2 pr-4 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border border-[var(--border-strong)] shadow-[0_8px_28px_rgba(0,0,0,0.45)] text-[var(--text-heading)] flex items-center gap-2.5 transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+          className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4.5rem))] md:bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] right-4 md:right-6 z-40 h-12 pl-2 pr-4 rounded-full bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border border-[var(--border-strong)] shadow-[0_8px_28px_rgba(0,0,0,0.45)] text-[var(--text-heading)] flex items-center gap-2.5 transition-all duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
         >
           <span className="relative w-8 h-8 rounded-full bg-[#0084FF] text-white flex items-center justify-center shrink-0">
             <MessageCircle size={17} strokeWidth={1.75} />

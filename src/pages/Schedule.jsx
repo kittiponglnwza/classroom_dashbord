@@ -1645,7 +1645,7 @@ export default function Schedule() {
 
               {isMoreMenuOpen && (
                 <div className="absolute right-0 top-full mt-2 z-40 w-56 bg-[var(--surface)] border border-[var(--border-strong)] rounded-xl p-1.5 space-y-0.5 text-xs">
-                  {accountCtx.features.extensionBridge && extensionStatus?.connected && (
+                  {accountCtx.features.regExtension && extensionStatus?.connected && (
                     <button
                       type="button"
                       onClick={() => {

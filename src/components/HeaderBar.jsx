@@ -70,32 +70,32 @@ export default function HeaderBar({ onOpenAssistant }) {
         </SafeLink>
         <div className="hidden sm:flex items-center gap-2 min-w-0">
           {isLoggedIn ? (
-            <span className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1 rounded-lg whitespace-nowrap truncate max-w-[200px] md:max-w-none">
+            <span className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1 rounded-lg whitespace-nowrap truncate max-w-[165px] lg:max-w-[220px] xl:max-w-none">
               <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[var(--success)] shrink-0" />
-              <span>{t('googleConnected', lang)}</span>
+              <span className="truncate">{t('googleConnected', lang)}</span>
             </span>
           ) : cachedMode ? (
-            <span className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1 rounded-lg whitespace-nowrap truncate max-w-[200px] md:max-w-none">
+            <span className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] bg-[var(--surface)] border border-[var(--border)] px-2.5 py-1 rounded-lg whitespace-nowrap truncate max-w-[165px] lg:max-w-[220px] xl:max-w-none">
               <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-              <span>{t('cachedMode', lang)}</span>
+              <span className="truncate">{t('cachedMode', lang)}</span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-2 text-xs bg-amber-500/10 text-amber-300 border border-amber-500/25 px-2.5 py-1 rounded-lg whitespace-nowrap truncate max-w-[200px] md:max-w-none">
+            <span className="inline-flex items-center gap-2 text-xs bg-amber-500/10 text-amber-300 border border-amber-500/25 px-2.5 py-1 rounded-lg whitespace-nowrap truncate max-w-[165px] lg:max-w-[220px] xl:max-w-none">
               <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-              <span>{t('mockActive', lang)}</span>
+              <span className="truncate">{t('mockActive', lang)}</span>
             </span>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
         {isLoggedIn ? (
           <button
             type="button"
             onClick={() => syncClassroom()}
             disabled={isSyncing}
             aria-label="Sync Google Classroom data"
-            className="flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-xs font-medium px-2.5 sm:px-3 min-h-11 sm:min-h-0 sm:h-9 sm:min-w-[96px] rounded-lg border border-[var(--border)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-xs font-medium px-2.5 sm:px-3 min-h-11 sm:min-h-10 xl:min-h-0 xl:h-9 xl:min-w-[96px] rounded-lg border border-[var(--border)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             title={`${t('lastSync', lang)} ${formatRelativeTime(lastSyncTime, lang)}`}
           >
             <RefreshCw aria-hidden="true" size={15} strokeWidth={1.5} className={isSyncing ? 'animate-spin text-[var(--primary-bright)]' : 'text-[var(--text-muted)]'} />
@@ -106,7 +106,7 @@ export default function HeaderBar({ onOpenAssistant }) {
             type="button"
             onClick={() => login?.()}
             aria-label="Reconnect Google Classroom to sync"
-            className="flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-medium px-2.5 sm:px-3 min-h-11 sm:min-h-0 sm:h-9 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)]"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-medium px-2.5 sm:px-3 min-h-11 sm:min-h-10 xl:min-h-0 xl:h-9 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)]"
             title={`${t('lastSync', lang)} ${formatRelativeTime(lastSyncTime, lang)}`}
           >
             <RefreshCw aria-hidden="true" size={14} strokeWidth={1.5} />
@@ -119,11 +119,11 @@ export default function HeaderBar({ onOpenAssistant }) {
             type="button"
             onClick={promptInstall}
             aria-label={lang === 'en' ? 'Install App' : 'ติดตั้งแอป'}
-            className="flex items-center justify-center gap-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9 lg:w-auto lg:px-3 bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-medium rounded-lg text-[var(--text-primary)] transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className="flex items-center justify-center gap-2 min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 xl:min-h-0 xl:min-w-0 xl:h-9 xl:w-auto xl:px-3 bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-medium rounded-lg text-[var(--text-primary)] transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             title={lang === 'en' ? 'Install App' : 'ติดตั้งแอป'}
           >
             <Download aria-hidden="true" size={15} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-            <span className="hidden lg:inline">{lang === 'en' ? 'Install App' : 'ติดตั้งแอป'}</span>
+            <span className="hidden xl:inline">{lang === 'en' ? 'Install App' : 'ติดตั้งแอป'}</span>
           </button>
         )}
 
@@ -131,7 +131,7 @@ export default function HeaderBar({ onOpenAssistant }) {
           type="button"
           onClick={toggleLang}
           aria-label={lang === 'en' ? 'Switch to Thai' : 'เปลี่ยนเป็นภาษาอังกฤษ'}
-          className="flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 sm:h-9 px-2.5 lg:px-3 bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-medium rounded-lg text-[var(--text-primary)] transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          className="flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 xl:min-h-0 xl:min-w-0 xl:h-9 px-2.5 xl:px-3 bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-medium rounded-lg text-[var(--text-primary)] transition-colors cursor-pointer select-none shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
           title={lang === 'en' ? 'Switch to Thai' : 'เปลี่ยนเป็นภาษาอังกฤษ'}
         >
           <Globe aria-hidden="true" size={15} strokeWidth={1.5} className="text-[var(--text-muted)]" />
@@ -144,10 +144,10 @@ export default function HeaderBar({ onOpenAssistant }) {
             onClick={onOpenAssistant}
             aria-label={lang === 'en' ? 'Open Study Assistant' : 'เปิดผู้ช่วยวางแผนการเรียน'}
             title={lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
-            className="hidden md:flex h-9 px-2.5 items-center justify-center gap-1.5 rounded-lg transition-colors border bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-heading)] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            className="hidden md:flex min-h-10 min-w-10 xl:min-h-0 xl:min-w-0 xl:h-9 px-2.5 items-center justify-center gap-1.5 rounded-lg transition-colors border bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-heading)] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
           >
             <MessageSquareText aria-hidden="true" size={15} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-            <span className="hidden lg:inline text-xs font-medium text-[var(--text-primary)]">
+            <span className="hidden xl:inline text-xs font-medium text-[var(--text-primary)]">
               {lang === 'en' ? 'Assistant' : 'ผู้ช่วยเรียน'}
             </span>
           </button>
@@ -158,7 +158,7 @@ export default function HeaderBar({ onOpenAssistant }) {
           onClick={() => setIsGuideOpen(true)}
           aria-label={lang === 'en' ? 'Student Quick Guide' : 'คู่มือใช้งาน'}
           title={lang === 'en' ? 'Quick Guide' : 'คู่มือใช้งาน'}
-          className="w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors border bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-heading)] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          className="w-11 h-11 sm:w-10 sm:h-10 xl:w-9 xl:h-9 flex items-center justify-center rounded-lg transition-colors border bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-heading)] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
           <HelpCircle aria-hidden="true" size={16} strokeWidth={1.5} />
         </button>
@@ -171,7 +171,7 @@ export default function HeaderBar({ onOpenAssistant }) {
             aria-label={notificationsLabel}
             aria-expanded={isNotificationsOpen}
             aria-haspopup="dialog"
-            className={`w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg transition-colors border relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
+            className={`w-11 h-11 sm:w-10 sm:h-10 xl:w-9 xl:h-9 flex items-center justify-center rounded-lg transition-colors border relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
               isNotificationsOpen
                 ? 'text-[var(--primary-bright)] bg-[var(--surface-elevated)] border-[var(--border-strong)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-[var(--border)]'
@@ -199,7 +199,7 @@ export default function HeaderBar({ onOpenAssistant }) {
         <SafeLink
           to="/settings"
           ariaLabel={lang === 'en' ? `Profile & Settings (${profile.name || 'Student'})` : `โปรไฟล์และการตั้งค่า (${profile.name || 'Student'})`}
-          className="min-h-11 sm:min-h-0 flex items-center gap-2.5 pl-1.5 sm:pl-2 ml-0.5 border-l border-[var(--border)] hover:opacity-85 transition-opacity shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-lg"
+          className="min-h-11 sm:min-h-10 xl:min-h-0 flex items-center gap-2.5 pl-2 ml-0.5 border-l border-[var(--border)] hover:opacity-85 transition-opacity shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-lg"
         >
           <div className="w-8 h-8 rounded-full overflow-hidden bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center shrink-0">
             {profile.avatarUrl && failedAvatarUrl !== profile.avatarUrl ? (
@@ -218,7 +218,7 @@ export default function HeaderBar({ onOpenAssistant }) {
               </span>
             )}
           </div>
-          <div className="hidden lg:flex flex-col text-left max-w-[130px]">
+          <div className="hidden xl:flex flex-col text-left max-w-[130px]">
             <span className="text-xs font-medium text-[var(--text-heading)] truncate">
               {profile.name || 'Student'}
             </span>

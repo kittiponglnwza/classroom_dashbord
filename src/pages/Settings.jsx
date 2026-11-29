@@ -29,6 +29,7 @@ import { examRepository } from '../repositories/examRepository';
 import { getMergedExams } from '../utils/examMerger';
 import { getAppsScriptTemplate } from '../utils/appsScriptTemplate';
 import { decodeKmutnbStudentId } from '../utils/kmutnbStudentId';
+import { resolveAccountContext } from '../utils/accountMode';
 import { computeAcademicSummary } from '../utils/academicUtils';
 import { exportAccountBackup, importAccountBackup, getStorageUsageReport } from '../utils/backupRestore';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime, forceCheckPwaUpdate } from '../config/version';
@@ -124,6 +125,8 @@ export default function Settings() {
   const [name, setName] = useState(profile.name || '');
   const [studentId, setStudentId] = useState(() => resolveDisplayStudentId(profile));
   const [email, setEmail] = useState(profile.email || '');
+  const [institution, setInstitution] = useState(profile.institution || '');
+  const [major, setMajor] = useState(profile.major || '');
   const [prevProfile, setPrevProfile] = useState(profile);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -164,6 +167,8 @@ export default function Settings() {
     setName(profile.name || '');
     setStudentId(resolveDisplayStudentId(profile));
     setEmail(profile.email || '');
+    setInstitution(profile.institution || '');
+    setMajor(profile.major || '');
   }
 
   const devInfo = {
@@ -178,13 +183,20 @@ export default function Settings() {
   const activeUserEmail = profile.email || email || '';
   const isTh = lang === 'th';
   const langKey = isTh ? 'th' : 'en';
-  const decodedKmutnb = decodeKmutnbStudentId(studentId || resolveDisplayStudentId(profile));
+  const accountCtx = useMemo(
+    () => resolveAccountContext(activeUserEmail, { ...profile, institution, major }),
+    [activeUserEmail, profile, institution, major]
+  );
+  const decodedKmutnb = accountCtx.features.kmutnbIdDecoder
+    ? decodeKmutnbStudentId(studentId || resolveDisplayStudentId(profile))
+    : null;
   const studentGpax = useMemo(() => {
+    if (!accountCtx.features.academicGpa) return null;
     const semesters = classroom?.academicData?.semesters;
     if (!Array.isArray(semesters) || semesters.length === 0) return null;
     const summary = computeAcademicSummary(semesters, classroom?.academicData?.enrolledCourses || []);
     return summary?.gpax > 0 ? summary.gpax : null;
-  }, [classroom?.academicData]);
+  }, [accountCtx.features.academicGpa, classroom?.academicData]);
   const hiddenCourseIds = getHiddenCourses(activeUserEmail);
   const currentAssignments = classroom?.assignments || getAssignments(activeUserEmail);
   const currentSchedule = classroom?.schedule || getSchedule(activeUserEmail);
@@ -312,8 +324,12 @@ export default function Settings() {
   const handleSubmit = (e) => {
     e.preventDefault();
     setProfileError('');
-    const normalizedId = studentId.replace(/[\s-]/g, '').trim();
-    if (normalizedId && !/^\d{13}$/.test(normalizedId)) {
+    const isKmutnbIdMode = accountCtx.features.kmutnbIdDecoder;
+    const normalizedId = isKmutnbIdMode
+      ? studentId.replace(/[\s-]/g, '').trim()
+      : studentId.trim();
+
+    if (isKmutnbIdMode && normalizedId && !/^\d{13}$/.test(normalizedId)) {
       setProfileError(
         lang === 'en'
           ? 'Student ID must be 13 digits (or leave empty if not using KMUTNB exam lookup)'
@@ -322,19 +338,24 @@ export default function Settings() {
       return;
     }
 
-    const prevNormalizedId = resolveDisplayStudentId(profile).replace(/[\s-]/g, '').trim();
+    const prevNormalizedId = isKmutnbIdMode
+      ? resolveDisplayStudentId(profile).replace(/[\s-]/g, '').trim()
+      : resolveDisplayStudentId(profile).trim();
     const targetEmail = hasAccountSession && profile.email ? profile.email : email;
-    const submittedDecoded = decodeKmutnbStudentId(normalizedId);
+    const submittedDecoded = isKmutnbIdMode ? decodeKmutnbStudentId(normalizedId) : null;
 
     handleProfileSave({
       name: name.trim(),
       studentId: normalizedId,
       email: targetEmail,
-      major: submittedDecoded?.suggestedMajor?.[langKey] || profile.major || '',
+      institution: isKmutnbIdMode ? (profile.institution || '') : institution.trim(),
+      major: isKmutnbIdMode
+        ? (submittedDecoded?.suggestedMajor?.[langKey] || profile.major || '')
+        : major.trim(),
       avatarUrl: profile.avatarUrl
     });
 
-    if (normalizedId !== prevNormalizedId) {
+    if (isKmutnbIdMode && normalizedId !== prevNormalizedId) {
       if (targetEmail) {
         examRepository.clearExamsCache(targetEmail);
       }
@@ -431,10 +452,16 @@ export default function Settings() {
     },
     {
       icon: GraduationCap,
-      title: isTh ? 'ตารางสอบและที่นั่งสอบ' : 'Exam rooms & seat assignments',
-      desc: isTh
-        ? 'รวมข้อมูลสอบจาก SciBase, Reg มจพ. และรายการที่เพิ่มเอง ลงในปฏิทินพร้อมเลขที่นั่ง'
-        : 'Pushes merged SciBase, KMUTNB Reg, and custom exam schedules with room and seat details'
+      title: accountCtx.features.scibaseExamLookup
+        ? (isTh ? 'ตารางสอบและที่นั่งสอบ' : 'Exam rooms & seat assignments')
+        : (isTh ? 'ตารางสอบ' : 'Exam schedule'),
+      desc: accountCtx.features.scibaseExamLookup
+        ? (isTh
+            ? 'รวมข้อมูลสอบจาก SciBase, Reg มจพ. และรายการที่เพิ่มเอง ลงในปฏิทินพร้อมเลขที่นั่ง'
+            : 'Pushes merged SciBase, KMUTNB Reg, and custom exam schedules with room and seat details')
+        : (isTh
+            ? 'ซิงก์ตารางสอบกลางภาคและปลายภาคที่คุณบันทึกไว้ลงในปฏิทินพร้อมห้องสอบ'
+            : 'Pushes your Midterm & Final exam schedules with rooms directly to Google Calendar')
     },
     {
       icon: ClipboardList,
@@ -506,6 +533,9 @@ export default function Settings() {
                 studentId={studentId}
                 avatarUrl={profile.avatarUrl}
                 decodedKmutnb={decodedKmutnb}
+                accountCtx={accountCtx}
+                institution={institution}
+                major={major}
                 gpax={studentGpax}
                 isLoggedIn={isLoggedIn}
                 cachedMode={cachedMode}
@@ -592,9 +622,13 @@ export default function Settings() {
                       {isTh ? 'ข้อมูลประจำตัวนักศึกษา' : 'Student profile details'}
                     </h3>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      {isTh
-                        ? 'รหัสนักศึกษา 13 หลักจะใช้ถอดรหัสคณะ/ภาควิชาบนบัตร และใช้ค้นหาผังที่นั่งสอบอัตโนมัติ'
-                        : 'Your 13-digit KMUTNB ID populates your credential pass and powers automated exam seat lookup'}
+                      {accountCtx.features.kmutnbIdDecoder
+                        ? (isTh
+                            ? 'รหัสนักศึกษา 13 หลักจะใช้ถอดรหัสคณะ/ภาควิชาบนบัตร และใช้ค้นหาผังที่นั่งสอบอัตโนมัติ'
+                            : 'Your 13-digit KMUTNB ID populates your credential pass and powers automated exam seat lookup')
+                        : (isTh
+                            ? 'ปรับแต่งชื่อ รหัสนักศึกษา สถาบัน และสาขาวิชาสำหรับแสดงบนบัตรประจำตัวของคุณ'
+                            : 'Customize your name, student ID, institution, and major for your member card')}
                     </p>
                   </div>
 
@@ -625,9 +659,31 @@ export default function Settings() {
                       value={studentId}
                       onChange={setStudentId}
                       required={false}
-                      inputMode="numeric"
-                      placeholder="6704062611115"
+                      inputMode={accountCtx.features.kmutnbIdDecoder ? 'numeric' : undefined}
+                      placeholder={
+                        accountCtx.features.kmutnbIdDecoder
+                          ? '6704062611115'
+                          : (isTh ? 'ไม่บังคับ (เช่น 67010001)' : 'Optional (e.g. 67010001)')
+                      }
                     />
+                    {!accountCtx.features.kmutnbIdDecoder && (
+                      <>
+                        <InputField
+                          label={isTh ? 'สถาบัน / มหาวิทยาลัย' : 'Institution / School'}
+                          value={institution}
+                          onChange={setInstitution}
+                          required={false}
+                          placeholder={accountCtx.institutionName[langKey]}
+                        />
+                        <InputField
+                          label={isTh ? 'คณะ / สาขาวิชา' : 'Major / Faculty'}
+                          value={major}
+                          onChange={setMajor}
+                          required={false}
+                          placeholder={isTh ? 'เช่น วิทยาการคอมพิวเตอร์' : 'e.g. Computer Science'}
+                        />
+                      </>
+                    )}
                     {!hasAccountSession && (
                       <div className="sm:col-span-2">
                         <InputField

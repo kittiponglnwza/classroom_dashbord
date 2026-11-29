@@ -1,10 +1,13 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useContext } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import {
   X, HelpCircle, BookOpen, CalendarDays, GraduationCap,
   Bell, Puzzle, Download, ShieldCheck, ArrowRight, PlayCircle
 } from 'lucide-react';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
+import { AuthContext } from '../contexts/AuthContext';
+import { resolveAccountContext } from '../utils/accountMode';
+import { getActiveEmail } from '../utils/storage';
 
 function SafeGuideLink({ to, onNavigate, className, children }) {
   const inRouter = useInRouterContext();
@@ -26,10 +29,14 @@ function SafeGuideLink({ to, onNavigate, className, children }) {
  * Interactive non-technical Quick Guide modal helping new students discover
  * KMUTNB Reg import, extension download, Gmail/Discord notifications, and PWA install.
  */
-export default function QuickGuideModal({ isOpen, onClose, lang = 'th' }) {
+export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = '' }) {
   const [activeTab, setActiveTab] = useState('start');
   const dialogRef = useRef(null);
+  const auth = useContext(AuthContext);
   const isTh = lang === 'th';
+  const resolvedEmail = email || auth?.profile?.email || getActiveEmail();
+  const accountCtx = resolveAccountContext(resolvedEmail, auth?.profile);
+  const isKmutnb = accountCtx.features.regImport;
 
   useDialogFocusTrap(isOpen, dialogRef, { onClose });
 
@@ -37,7 +44,9 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th' }) {
 
   const tabs = [
     { id: 'start', icon: PlayCircle, labelTh: 'เริ่มใช้งาน 1 นาที', labelEn: 'Quick Start' },
-    { id: 'reg', icon: GraduationCap, labelTh: 'ดึงตาราง & เกรด', labelEn: 'Reg & Exams' },
+    isKmutnb
+      ? { id: 'reg', icon: GraduationCap, labelTh: 'ดึงตาราง & เกรด', labelEn: 'Reg & Exams' }
+      : { id: 'reg', icon: CalendarDays, labelTh: 'ตารางเรียน & สอบ', labelEn: 'Schedule & Exams' },
     { id: 'alerts', icon: Bell, labelTh: 'แจ้งเตือน Gmail/Discord', labelEn: 'Notifications' },
     { id: 'app', icon: Download, labelTh: 'ติดตั้งแอป & ความปลอดภัย', labelEn: 'App & Privacy' },
   ];
@@ -128,19 +137,31 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th' }) {
               <div className={cardClass}>
                 <h3 className="text-xs font-medium text-[var(--text-heading)] flex items-center gap-2">
                   <CalendarDays size={14} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-                  <span>{isTh ? '2. นำเข้าตารางเรียน วันสอบ และเกรด (แนะนำ)' : '2. Import Timetable, Exams & Grades'}</span>
+                  <span>
+                    {isKmutnb
+                      ? (isTh ? '2. นำเข้าตารางเรียน วันสอบ และเกรด (แนะนำ)' : '2. Import Timetable, Exams & Grades')
+                      : (isTh ? '2. จัดตารางเรียนและวันสอบ' : '2. Organize Timetable & Exams')}
+                  </span>
                 </h3>
                 <p className="text-[var(--text-secondary)] leading-relaxed">
-                  {isTh
-                    ? 'แค่เปิดหน้า ตารางเรียน หรือ ผลการศึกษา บน reg.kmutnb.ac.th แล้วกด Ctrl+A → Ctrl+C มาวางในปุ่ม "นำเข้าจาก Reg มจพ." หน้าเว็บจะแปลงเป็นตารางเรียน วันสอบ พร้อมซิงค์ลง Google Calendar ให้อัตโนมัติ'
-                    : 'Copy-paste from reg.kmutnb.ac.th (Ctrl+A → Ctrl+C → Ctrl+V) inside "Import KMUTNB Reg" on Schedule or Academic to populate your timetable, exam dates, GPA tracker, and Google Calendar.'}
+                  {isKmutnb
+                    ? (isTh
+                        ? 'แค่เปิดหน้า ตารางเรียน หรือ ผลการศึกษา บน reg.kmutnb.ac.th แล้วกด Ctrl+A → Ctrl+C มาวางในปุ่ม "นำเข้าจาก Reg มจพ." หน้าเว็บจะแปลงเป็นตารางเรียน วันสอบ พร้อมซิงค์ลง Google Calendar ให้อัตโนมัติ'
+                        : 'Copy-paste from reg.kmutnb.ac.th (Ctrl+A → Ctrl+C → Ctrl+V) inside "Import KMUTNB Reg" on Schedule or Academic to populate your timetable, exam dates, GPA tracker, and Google Calendar.')
+                    : (isTh
+                        ? 'เพิ่มคาบเรียนรายสัปดาห์ในหน้า "ตารางเรียน" และบันทึกวันสอบกลางภาค/ปลายภาคในหน้า "ตารางสอบ" เพื่อให้ระบบนับถอยหลังและซิงก์ลง Google Calendar ให้อัตโนมัติ'
+                        : 'Add your weekly classes in Schedule and Midterm/Final dates in Exam Schedule to enable countdown reminders and automatic Google Calendar sync.')}
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('reg')}
                   className={`${navBtnClass} cursor-pointer`}
                 >
-                  <span>{isTh ? 'ดูขั้นตอนแบบละเอียด' : 'See step-by-step Reg guide'}</span>
+                  <span>
+                    {isKmutnb
+                      ? (isTh ? 'ดูขั้นตอนแบบละเอียด' : 'See step-by-step Reg guide')
+                      : (isTh ? 'ดูวิธีจัดการตารางเรียนและวันสอบ' : 'See Schedule & Exams guide')}
+                  </span>
                   <ArrowRight size={12} strokeWidth={1.5} />
                 </button>
               </div>
@@ -167,7 +188,7 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th' }) {
             </>
           )}
 
-          {activeTab === 'reg' && (
+          {activeTab === 'reg' && isKmutnb && (
             <>
               <div className={cardClass}>
                 <div className="flex items-center justify-between gap-2">
@@ -219,15 +240,49 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th' }) {
 
               <div className={cardClass}>
                 <h3 className="text-xs font-medium text-[var(--text-heading)]">
-                  {isTh ? 'เช็กที่นั่งสอบ (สำหรับคนที่ใช้ Gmail ส่วนตัว)' : 'Exam Seating Tip (Personal Gmail Accounts)'}
+                  {isTh ? 'เช็กที่นั่งสอบ มจพ. อัตโนมัติ' : 'KMUTNB Exam Seating Lookup'}
                 </h3>
                 <p className="text-[var(--text-secondary)] leading-relaxed">
                   {isTh
-                    ? 'ถ้าไม่ได้ล็อกอินด้วยเมลสถาบัน (s6xxxxxxx@email.kmutnb.ac.th) สามารถกรอกรหัสนักศึกษา 13 หลักไว้ในหน้า "โปรไฟล์ & ตั้งค่า" หรือค้นหาโดยตรงในหน้า "ที่นั่งสอบ" ได้'
-                    : 'If you sign in with a personal Gmail account, enter your 13-digit Student ID in Settings or search directly inside Exam Seating.'}
+                    ? 'บัญชี มจพ. สามารถตรวจสอบห้องสอบและเลขที่นั่งสอบอัตโนมัติด้วยรหัสนักศึกษา 13 หลักได้ในหน้า "ที่นั่งสอบ" หรือบันทึกวิชาสอบเพิ่มเติมเองได้'
+                    : 'Your KMUTNB account automatically checks exam rooms and seat numbers by your 13-digit Student ID inside Exam Seating.'}
                 </p>
                 <SafeGuideLink to="/exam-room" onNavigate={onClose} className={navBtnClass}>
                   <span>{isTh ? 'เปิดหน้าตรวจสอบที่นั่งสอบ' : 'Open Exam Seating'}</span>
+                  <ArrowRight size={12} strokeWidth={1.5} />
+                </SafeGuideLink>
+              </div>
+            </>
+          )}
+
+          {activeTab === 'reg' && !isKmutnb && (
+            <>
+              <div className={cardClass}>
+                <h3 className="text-xs font-medium text-[var(--text-heading)]">
+                  {isTh ? '1. จัดการตารางเรียนรายสัปดาห์' : '1. Build Your Weekly Timetable'}
+                </h3>
+                <p className="text-[var(--text-secondary)] leading-relaxed">
+                  {isTh
+                    ? 'เปิดหน้า "ตารางเรียน" แล้วกด "+ เพิ่มคาบเรียน" เพื่อบันทึกวัน เวลา ห้องเรียน และเชื่อมกับรายวิชาใน Google Classroom ของคุณ พร้อมซิงก์ขึ้น Google Calendar อัตโนมัติ'
+                    : 'Open Schedule and click "+ Add Class" to add weekly sessions, rooms, and course links. Your schedule syncs cleanly to Google Calendar.'}
+                </p>
+                <SafeGuideLink to="/schedule" onNavigate={onClose} className={navBtnClass}>
+                  <span>{isTh ? 'เปิดหน้าตารางเรียน' : 'Open Schedule'}</span>
+                  <ArrowRight size={12} strokeWidth={1.5} />
+                </SafeGuideLink>
+              </div>
+
+              <div className={cardClass}>
+                <h3 className="text-xs font-medium text-[var(--text-heading)]">
+                  {isTh ? '2. บันทึกตารางสอบกลางภาค & ปลายภาค' : '2. Track Midterm & Final Exam Dates'}
+                </h3>
+                <p className="text-[var(--text-secondary)] leading-relaxed">
+                  {isTh
+                    ? 'เปิดหน้า "ตารางสอบ" เพื่อเพิ่มวัน เวลา และห้องสอบ ระบบจะช่วยนับถอยหลังบนหน้าแรก ส่งแจ้งเตือนทาง Discord และซิงก์ลง Google Calendar ให้ครบถ้วน'
+                    : 'Open Exam Schedule to record Midterm & Final exam dates and rooms. They appear in your Home countdown, Discord alerts, and Google Calendar.'}
+                </p>
+                <SafeGuideLink to="/exam-room" onNavigate={onClose} className={navBtnClass}>
+                  <span>{isTh ? 'เปิดหน้าตารางสอบ' : 'Open Exam Schedule'}</span>
                   <ArrowRight size={12} strokeWidth={1.5} />
                 </SafeGuideLink>
               </div>

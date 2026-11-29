@@ -56,6 +56,9 @@ export default function KmutnbStudentCard({
   studentId = '',
   avatarUrl = '',
   decodedKmutnb = null,
+  accountCtx = null,
+  institution = '',
+  major = '',
   gpax = null,
   isLoggedIn = false,
   cachedMode = false,
@@ -68,10 +71,23 @@ export default function KmutnbStudentCard({
   const langKey = isTh ? 'th' : 'en';
   const displayName = (name || '').trim() || (isTh ? 'นักศึกษา' : 'Student');
   const initial = displayName.charAt(0).toUpperCase();
-  const normalizedId = String(studentId || '').replace(/[\s-]/g, '').trim();
-  const formattedId = formatOfficialKmutnbId(normalizedId);
+  const isKmutnbCard = Boolean(decodedKmutnb || accountCtx?.isKmutnb);
+  const normalizedId = isKmutnbCard
+    ? String(studentId || '').replace(/[\s-]/g, '').trim()
+    : String(studentId || '').trim();
+  const formattedId = isKmutnbCard ? formatOfficialKmutnbId(normalizedId) : normalizedId;
   const showAvatar = Boolean(avatarUrl) && failedAvatarUrl !== avatarUrl;
   const rank = resolveAcademicRank(gpax);
+  const resolvedInstitution = isKmutnbCard
+    ? 'มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ'
+    : (institution.trim() || accountCtx?.institutionName?.[langKey] || 'Classroom Hub Academic Pass');
+  const issuerCode = isKmutnbCard
+    ? 'KMUTNB'
+    : (accountCtx?.issuerCode || 'CLASSROOM HUB');
+  const cardTitle = isKmutnbCard || accountCtx?.accountType === 'university'
+    ? "Official Student's License"
+    : 'Official Member License';
+  const resolvedMajor = major.trim();
 
   const verticalBars = useMemo(
     () => buildVerticalBarcodeBars(normalizedId || email || displayName),
@@ -175,13 +191,11 @@ export default function KmutnbStudentCard({
                 {/* Title + University + Triple Chevrons */}
                 <div className="flex-1 min-w-0 pt-1 space-y-1">
                   <div className="text-[13px] sm:text-[14.5px] font-bold tracking-[-0.01em] text-white leading-tight truncate">
-                    {decodedKmutnb ? "Official Student's License" : 'Official Member License'}
+                    {cardTitle}
                   </div>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-[10.5px] sm:text-[11px] font-medium text-[#DDE6F5] truncate">
-                      {decodedKmutnb
-                        ? 'มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ'
-                        : 'Classroom Hub Academic Pass'}
+                      {resolvedInstitution}
                     </span>
                     <span
                       aria-hidden="true"
@@ -212,7 +226,7 @@ export default function KmutnbStudentCard({
                     {displayName}
                   </h2>
                   <div className="text-[8.5px] font-semibold tracking-[0.22em] text-[#08244E] uppercase truncate mt-0.5">
-                    CLASSROOM HUB · KMUTNB
+                    CLASSROOM HUB · {issuerCode}
                   </div>
                 </div>
 
@@ -320,8 +334,20 @@ export default function KmutnbStudentCard({
                       </div>
                     </div>
                   ) : (
-                    <div className="text-[10px] text-[#9AA6BA] truncate">
-                      {email || (isTh ? 'เชื่อมต่อ Google เพื่อซิงก์ข้อมูลเรียน' : 'Connect Google Classroom to sync')}
+                    <div className="space-y-0.5">
+                      {resolvedMajor && (
+                        <div className="flex items-baseline gap-2 min-w-0">
+                          <span className="text-[#8E9BB0] font-medium shrink-0 text-[9.5px]">
+                            {isTh ? 'สาขา' : 'Major'}
+                          </span>
+                          <span className="font-medium text-[#E5ECF7] truncate">
+                            {resolvedMajor}
+                          </span>
+                        </div>
+                      )}
+                      <div className="text-[10px] text-[#9AA6BA] truncate">
+                        {email || (isTh ? 'เชื่อมต่อ Google เพื่อซิงก์ข้อมูลเรียน' : 'Connect Google Classroom to sync')}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -331,11 +357,11 @@ export default function KmutnbStudentCard({
               <div className="absolute bottom-[8px] left-[18px] right-[48px] z-10 flex items-stretch h-[20px] rounded-[3px] overflow-hidden border border-white/15">
                 <div className="bg-[#0B0D12] px-2 flex items-center gap-1.5 text-[9px] font-semibold text-white shrink-0">
                   <span className="text-[#7E8EA6]">{isTh ? 'ออกโดย' : 'ISSUER'}</span>
-                  <span>KMUTNB</span>
+                  <span>{issuerCode}</span>
                 </div>
                 <div className="flex-1 min-w-0 bg-[#F4F7FC] px-2 flex items-center">
                   <span className="text-[9px] font-mono tabular-nums text-[#2A3242] truncate">
-                    {email || 'ICIT · CLASSROOM HUB'}
+                    {email || (isKmutnbCard ? 'ICIT · CLASSROOM HUB' : 'GOOGLE CLASSROOM SYNC')}
                   </span>
                 </div>
               </div>
@@ -368,17 +394,17 @@ export default function KmutnbStudentCard({
                 <div className="h-9 w-full bg-[#090B0F] mt-3 border-y border-[#0B5CC8]/55" />
 
                 <div className="px-3.5 pt-3 space-y-3">
-                  {/* ICIT Account Strip */}
+                  {/* Account Strip */}
                   <div className="flex items-center justify-between gap-2 bg-[#101319] border border-white/10 rounded-md px-3 py-1.5">
                     <span className="text-[11px] font-mono text-[#D5DFEE] truncate">
-                      {email || 'sXXXXXXXXXXXXX@email.kmutnb.ac.th'}
+                      {email || (isKmutnbCard ? 'sXXXXXXXXXXXXX@email.kmutnb.ac.th' : 'student@university.edu')}
                     </span>
                     <span className="text-[10px] font-mono font-semibold text-[#4B96FF] shrink-0">
-                      ICIT SSO
+                      {isKmutnbCard ? 'ICIT SSO' : 'GOOGLE OAUTH'}
                     </span>
                   </div>
 
-                  {/* 13-Digit Segment Breakdown */}
+                  {/* 13-Digit Segment Breakdown (KMUTNB) or Member Credentials (External) */}
                   {decodedKmutnb ? (
                     <div data-testid="kmutnb-profile-breakdown" className="space-y-2 pt-0.5">
                       <div className="text-[10px] font-semibold text-[#94A3B8]">
@@ -404,23 +430,42 @@ export default function KmutnbStudentCard({
                         <span className="font-medium text-white shrink-0">{decodedKmutnb.campusLabel[langKey]}</span>
                       </div>
                     </div>
-                  ) : (
+                  ) : isKmutnbCard ? (
                     <p className="text-xs text-[#9AA6BA] py-4">
                       {isTh
                         ? 'กรอกรหัสนักศึกษา 13 หลักด้านขวาเพื่อถอดรหัสคณะ ภาควิชา และชั้นปีอัตโนมัติ'
                         : 'Enter your 13-digit KMUTNB Student ID on the right to decode faculty and year'}
                     </p>
+                  ) : (
+                    <div className="space-y-2 pt-1 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 rounded-md bg-[#11151E] border border-[#2C3648] px-3 py-2">
+                        <span className="text-[#8E9BB0] shrink-0">{isTh ? 'สถาบัน' : 'Institution'}</span>
+                        <span className="font-medium text-white truncate">{resolvedInstitution}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 rounded-md bg-[#11151E] border border-[#2C3648] px-3 py-2">
+                        <span className="text-[#8E9BB0] shrink-0">{isTh ? 'สาขาวิชา' : 'Major'}</span>
+                        <span className="font-medium text-white truncate">
+                          {resolvedMajor || (isTh ? 'ยังไม่ได้ระบุ' : 'Not specified')}
+                        </span>
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
 
               <div className="mx-3.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9px] text-[#8E9BB0]">
                 <span>
-                  {isTh
-                    ? 'ใช้ยืนยันตัวตนตารางเรียนและค้นหาผังที่นั่งสอบ'
-                    : 'Used for timetable & exam seating lookup'}
+                  {isKmutnbCard
+                    ? (isTh
+                        ? 'ใช้ยืนยันตัวตนตารางเรียนและค้นหาผังที่นั่งสอบ'
+                        : 'Used for timetable & exam seating lookup')
+                    : (isTh
+                        ? 'ซิงก์ข้อมูลเรียน ตารางสอน โน้ต และวันสอบบน Google Drive'
+                        : 'Syncs coursework, schedule, notes & exams via Google Drive')}
                 </span>
-                <span className="font-mono text-[#4B96FF]">REG · SCIBASE</span>
+                <span className="font-mono text-[#4B96FF]">
+                  {isKmutnbCard ? 'REG · SCIBASE' : 'CLASSROOM HUB'}
+                </span>
               </div>
             </div>
           </div>
@@ -431,8 +476,12 @@ export default function KmutnbStudentCard({
       <div className="flex items-center justify-between px-1 h-5">
         <span className="text-[11px] text-[var(--text-muted)] truncate">
           {isFlipped
-            ? (isTh ? 'ด้านหลังบัตร (โครงสร้างรหัส 13 หลัก)' : 'Card back (13-digit breakdown)')
-            : (isTh ? 'บัตรประจำตัวนักศึกษา มจพ. (Hunter Edition)' : 'KMUTNB student license preview')}
+            ? (isKmutnbCard
+                ? (isTh ? 'ด้านหลังบัตร (โครงสร้างรหัส 13 หลัก)' : 'Card back (13-digit breakdown)')
+                : (isTh ? 'ด้านหลังบัตร (ข้อมูลสถาบัน)' : 'Card back (member credentials)'))
+            : (isKmutnbCard
+                ? (isTh ? 'บัตรประจำตัวนักศึกษา มจพ. (Hunter Edition)' : 'KMUTNB student license preview')
+                : (isTh ? 'บัตรประจำตัวสมาชิก (Hunter Edition)' : 'Student license preview'))}
         </span>
 
         <button

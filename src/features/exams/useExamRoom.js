@@ -239,7 +239,7 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
       setError(result.error.message);
       setStatus('error');
     }
-  }, [studentId, lang, activeEmail, ownStudentId]);
+  }, [studentId, lang, activeEmail, ownStudentId, effectiveSeatingLookupEnabled]);
 
   // Check SciBase before using the KMUTNB Reg fallback only when its transport is enabled AND account is KMUTNB.
   useEffect(() => {

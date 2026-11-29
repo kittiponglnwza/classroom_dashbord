@@ -202,8 +202,8 @@ describe('End-to-End Navigation & User Journey Flows', () => {
     render(<TestApp initialEntries={['/schedule?view=daily&day=mon']} scheduleEntries={initialSchedule} onSaveSchedule={onSaveSchedule} />);
     expect(screen.getByTestId('current-location').textContent).toBe('/schedule?view=daily&day=mon');
 
-    // Click the Monday class card to edit
-    fireEvent.click(screen.getByText('Math 101'));
+    // Click the Monday class card to edit (use last match when Monday pre-09:00 banner also displays Math 101)
+    fireEvent.click(screen.getAllByText('Math 101').at(-1));
     expect(screen.getByText('Edit Class')).toBeInTheDocument();
 
     // Save changes

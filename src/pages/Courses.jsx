@@ -168,15 +168,15 @@ function ResourceCard({
       )}
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className={`px-2 py-0.5 rounded font-medium flex items-center gap-1.5 ${resourceType.badge}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className={`px-2 py-0.5 rounded font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${resourceType.badge}`}>
             {resourceType.icon}
-            {resourceType.label}
+            <span>{resourceType.label}</span>
           </span>
-          <div className="flex items-center gap-2">
-            <span className="text-[var(--text-muted)] flex items-center gap-1 text-[11px] font-mono tabular-nums">
-              <Calendar size={12} strokeWidth={1.5} />
-              {formattedDate}
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <span className="text-[var(--text-muted)] inline-flex items-center gap-1 text-[11px] font-mono tabular-nums whitespace-nowrap">
+              <Calendar size={12} strokeWidth={1.5} className="shrink-0" />
+              <span>{formattedDate}</span>
             </span>
             {onTogglePin && (
               <button
@@ -187,7 +187,7 @@ function ResourceCard({
                 }}
                 aria-label={isPinned ? (lang === 'en' ? 'Unpin' : 'เลิกปักหมุด') : (lang === 'en' ? 'Pin' : 'ปักหมุด')}
                 title={isPinned ? (lang === 'en' ? 'Unpin' : 'เลิกปักหมุด') : (lang === 'en' ? 'Pin to top' : 'ปักหมุดไว้บนสุด')}
-                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                className={`min-w-9 min-h-9 xl:min-w-7 xl:min-h-7 p-1.5 flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
                   isPinned
                     ? 'text-amber-400 bg-amber-500/12 border-amber-500/30'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] bg-[var(--app-bg)] border-[var(--border)]'
@@ -254,11 +254,11 @@ function ResourceCard({
         </div>
       )}
 
-      <div className="border-t border-[var(--border)] pt-3.5 mt-4 flex items-center justify-between gap-3">
+      <div className="border-t border-[var(--border)] pt-3.5 mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
         {isTracked ? (
-          <div className="inline-flex items-center rounded-lg border border-emerald-500/25 bg-emerald-500/12 overflow-hidden">
-            <span className="text-xs font-medium px-3 py-1.5 text-emerald-400 inline-flex items-center gap-1.5">
-              <Check size={13} strokeWidth={1.5} />
+          <div className="inline-flex items-center rounded-lg border border-emerald-500/25 bg-emerald-500/12 overflow-hidden shrink-0">
+            <span className="text-xs font-medium px-3 min-h-9 xl:min-h-8 py-1.5 text-emerald-400 inline-flex items-center gap-1.5 whitespace-nowrap">
+              <Check size={13} strokeWidth={1.5} className="shrink-0" />
               <span>{t('trackedAsTask', lang)}</span>
             </span>
             <button
@@ -266,7 +266,7 @@ function ResourceCard({
               onClick={() => onUntrackAssignment(id)}
               title={t('untrackTask', lang)}
               aria-label={t('untrackTask', lang)}
-              className="px-2 py-1.5 text-rose-400 hover:bg-rose-500/20 border-l border-emerald-500/25 transition-colors cursor-pointer"
+              className="px-2.5 min-h-9 xl:min-h-8 py-1.5 text-rose-400 hover:bg-rose-500/20 border-l border-emerald-500/25 transition-colors cursor-pointer flex items-center justify-center"
             >
               <Trash2 size={13} strokeWidth={1.5} />
             </button>
@@ -275,19 +275,19 @@ function ResourceCard({
           <button
             type="button"
             onClick={() => onTrackAsAssignment(resource)}
-            className={`text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center gap-1.5 ${getTrackButtonStyles(courseColor, false)}`}
+            className={`text-xs font-medium px-3 min-h-9 xl:min-h-8 py-1.5 rounded-lg border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${getTrackButtonStyles(courseColor, false)}`}
           >
-            <Plus size={13} strokeWidth={1.5} />
+            <Plus size={13} strokeWidth={1.5} className="shrink-0" />
             <span>{t('trackAsTask', lang)}</span>
           </button>
         )}
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 shrink-0 ml-auto">
           <Link
             to={resourceDetailUrl}
             state={resourceNavState}
             data-testid={`resource-open-btn-${id}`}
-            className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--primary-bright)] inline-flex items-center gap-1 transition-colors"
+            className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--primary-bright)] min-h-9 xl:min-h-8 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
           >
             <span>
               {linkedNoteCount > 0
@@ -298,7 +298,7 @@ function ResourceCard({
                   ? 'Open'
                   : 'เปิดดู'}
             </span>
-            <ChevronRight size={13} strokeWidth={1.5} />
+            <ChevronRight size={13} strokeWidth={1.5} className="shrink-0" />
           </Link>
 
           {safeGoogleLink && (
@@ -306,7 +306,7 @@ function ResourceCard({
               href={safeGoogleLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1 shrink-0"
+              className="text-xs text-[var(--primary-bright)] hover:underline font-medium min-h-9 xl:min-h-8 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               <span>{t('viewOnClassroom', lang)}</span>
               <ExternalLink size={12} strokeWidth={1.5} />
@@ -617,7 +617,7 @@ export default function Courses() {
 
     if (viewMode === 'grid') {
       return (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {courseList.map((course) => renderCourseCard(course, isHidden))}
         </div>
       );
@@ -694,12 +694,12 @@ export default function Courses() {
           }
         />
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex bg-[var(--surface)] border border-[var(--border)] p-1 rounded-xl w-full sm:w-fit max-w-full overflow-x-auto gap-1 select-none">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex bg-[var(--surface)] border border-[var(--border)] p-1 rounded-xl w-full lg:w-fit max-w-full overflow-x-auto gap-1 select-none">
               <button
                 type="button"
                 onClick={() => updateParams({ tab: 'resources' })}
-                className={`px-3 sm:px-4 h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'resources')}`}
+                className={`px-3 sm:px-4 min-h-9 xl:min-h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'resources')}`}
               >
                 <Megaphone size={14} strokeWidth={1.5} />
                 <span>{t('announcementsMaterialsTab', lang)}</span>
@@ -710,7 +710,7 @@ export default function Courses() {
               <button
                 type="button"
                 onClick={() => updateParams({ tab: 'assignments' })}
-                className={`px-3 sm:px-4 h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'assignments')}`}
+                className={`px-3 sm:px-4 min-h-9 xl:min-h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'assignments')}`}
               >
                 <BookOpen size={14} strokeWidth={1.5} />
                 <span>{t('assignmentsTab', lang)}</span>
@@ -722,7 +722,7 @@ export default function Courses() {
                 type="button"
                 data-testid="course-notes-tab"
                 onClick={() => updateParams({ tab: 'notes' })}
-                className={`px-3 sm:px-4 h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'notes')}`}
+                className={`px-3 sm:px-4 min-h-9 xl:min-h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'notes')}`}
               >
                 <FileText size={14} strokeWidth={1.5} />
                 <span>{lang === 'en' ? 'Notes' : 'โน้ตสรุป'}</span>
@@ -732,8 +732,8 @@ export default function Courses() {
               </button>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-              <div className="relative flex-1 sm:flex-none">
+            <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
+              <div className="relative flex-1 lg:flex-none">
                 <Search size={14} strokeWidth={1.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
                   type="text"
@@ -741,15 +741,15 @@ export default function Courses() {
                   value={courseSearch}
                   onChange={(e) => setCourseSearch(e.target.value)}
                   placeholder={t('searchInCoursePlaceholder', lang)}
-                  className="bg-[var(--app-bg)] border border-[var(--border)] rounded-lg pl-9 pr-3 h-9 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] w-full sm:w-56"
+                  className="bg-[var(--app-bg)] border border-[var(--border)] rounded-lg pl-9 pr-3 min-h-10 xl:min-h-0 xl:h-9 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] w-full lg:w-52 xl:w-56"
                 />
               </div>
 
-              <div className="flex items-center bg-[var(--surface)] border border-[var(--border)] rounded-lg p-1 shrink-0">
+              <div className="flex items-center bg-[var(--surface)] border border-[var(--border)] rounded-lg p-1 gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => updateParams({ view: 'grid' })}
-                  className={`p-1.5 rounded transition-colors cursor-pointer flex items-center justify-center ${
+                  className={`w-9 h-9 xl:w-7 xl:h-7 rounded transition-colors cursor-pointer flex items-center justify-center ${
                     viewMode === 'grid'
                       ? 'bg-[var(--surface-elevated)] text-[var(--primary-bright)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -761,7 +761,7 @@ export default function Courses() {
                 <button
                   type="button"
                   onClick={() => updateParams({ view: 'list' })}
-                  className={`p-1.5 rounded transition-colors cursor-pointer flex items-center justify-center ${
+                  className={`w-9 h-9 xl:w-7 xl:h-7 rounded transition-colors cursor-pointer flex items-center justify-center ${
                     viewMode === 'list'
                       ? 'bg-[var(--surface-elevated)] text-[var(--primary-bright)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -866,7 +866,7 @@ export default function Courses() {
                                 : `งานที่ปักหมุดไว้ (${pinnedAssignments.length})`}
                             </span>
                           </div>
-                          <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
+                          <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
                             {pinnedAssignments.map((assignment) => (
                               <AssignmentCard
                                 key={assignment.id}
@@ -896,7 +896,7 @@ export default function Courses() {
                                 </span>
                               </div>
                             )}
-                            <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
+                            <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
                               {items.map((assignment) => (
                                 <AssignmentCard
                                   key={assignment.id}
@@ -955,7 +955,7 @@ export default function Courses() {
                                 : `ปักหมุดไว้ (${pinnedResources.length})`}
                             </span>
                           </div>
-                          <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
+                          <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
                             {pinnedResources.map((resource) => (
                               <ResourceCard
                                 key={resource.id}
@@ -991,7 +991,7 @@ export default function Courses() {
                                 </span>
                               </div>
                             )}
-                            <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
+                            <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-3'}>
                               {items.map((resource) => (
                                 <ResourceCard
                                   key={resource.id}

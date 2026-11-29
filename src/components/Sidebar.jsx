@@ -76,7 +76,7 @@ export default function Sidebar({ onLinkClick = null }) {
   return (
     <aside
       className={`bg-[var(--sidebar-bg)] border-r border-[var(--border)] flex flex-col relative h-full min-h-0 select-none ${
-        isCollapsed ? 'w-18' : 'w-60 lg:w-64'
+        isCollapsed ? 'w-18' : 'w-60 xl:w-64'
       }`}
     >
       <div className={`h-16 flex items-center border-b border-[var(--border)] ${isCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
@@ -104,7 +104,7 @@ export default function Sidebar({ onLinkClick = null }) {
           onClick={() => setIsCollapsed(!isCollapsed)}
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!isCollapsed}
-          className="hidden md:flex w-8 h-8 bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--surface-hover)] rounded-lg transition-colors items-center justify-center cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          className="hidden md:flex w-10 h-10 xl:w-8 xl:h-8 bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--surface-hover)] rounded-lg transition-colors items-center justify-center cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
           {isCollapsed ? <ChevronRight aria-hidden="true" size={14} strokeWidth={1.5} /> : <ChevronLeft aria-hidden="true" size={14} strokeWidth={1.5} />}
         </button>
@@ -127,7 +127,7 @@ export default function Sidebar({ onLinkClick = null }) {
                 onClick={onLinkClick}
                 className={({ isActive }) => {
                   const active = item.path === '/courses' ? (isActive && !selectedCourseParam) : isActive;
-                  return `flex items-center ${isMobileDrawer ? 'min-h-11' : 'h-9'} ${isCollapsed ? 'justify-center px-2' : 'justify-between px-3'} rounded-lg text-sm font-normal transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
+                  return `flex items-center ${isMobileDrawer ? 'min-h-11' : 'min-h-10 xl:min-h-9'} ${isCollapsed ? 'justify-center px-2' : 'justify-between px-3'} rounded-lg text-sm font-normal transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
                     active ? activeNavClass : inactiveNavClass
                   }`;
                 }}
@@ -174,7 +174,7 @@ export default function Sidebar({ onLinkClick = null }) {
                     key={course.id}
                     to={`/courses?selected=${encodeURIComponent(course.name)}`}
                     onClick={onLinkClick}
-                    className={`flex items-center justify-between ${isMobileDrawer ? 'min-h-11' : 'h-8'} px-3 rounded-lg text-[13px] transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
+                    className={`flex items-center justify-between ${isMobileDrawer ? 'min-h-11' : 'min-h-9 xl:min-h-8'} px-3 rounded-lg text-[13px] transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
                       isCourseActive ? activeNavClass : inactiveNavClass
                     }`}
                   >
@@ -204,7 +204,7 @@ export default function Sidebar({ onLinkClick = null }) {
           aria-label={isCollapsed ? examNavLabel : undefined}
           onClick={onLinkClick}
           className={({ isActive }) =>
-            `flex items-center ${isMobileDrawer ? 'min-h-11' : 'h-9'} ${isCollapsed ? 'justify-center px-2' : 'gap-3 px-3'} rounded-lg text-sm font-normal transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
+            `flex items-center ${isMobileDrawer ? 'min-h-11' : 'min-h-10 xl:min-h-9'} ${isCollapsed ? 'justify-center px-2' : 'gap-3 px-3'} rounded-lg text-sm font-normal transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
               isActive ? activeNavClass : inactiveNavClass
             }`
           }

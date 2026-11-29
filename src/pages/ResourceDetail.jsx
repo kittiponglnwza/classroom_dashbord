@@ -252,9 +252,9 @@ export default function ResourceDetail() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
         {/* Main Reading Surface */}
-        <div className="lg:col-span-2 space-y-6 min-w-0">
+        <div className="xl:col-span-2 space-y-6 min-w-0">
           <article className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 md:p-8 space-y-6">
             {/* Metadata Row */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-5">

@@ -156,7 +156,7 @@ export default function Dashboard() {
                 <span>{t('overdueTasksTitle', lang)}</span>
                 <span className="font-mono tabular-nums text-[var(--text-muted)]">({overdueTasks.length})</span>
               </h3>
-              <div className={viewType === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
+              <div className={viewType === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
                 {overdueTasks.map(task => (
                   <AssignmentCard key={task.id} assignment={task} onStatusChange={handleStatusChange} lang={lang} viewMode={viewType} />
                 ))}
@@ -171,7 +171,7 @@ export default function Dashboard() {
                 <span>{t('dueTodayTitle', lang)}</span>
                 <span className="font-mono tabular-nums text-[var(--text-muted)]">({todayTasks.length})</span>
               </h3>
-              <div className={viewType === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
+              <div className={viewType === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
                 {todayTasks.map(task => (
                   <AssignmentCard key={task.id} assignment={task} onStatusChange={handleStatusChange} lang={lang} viewMode={viewType} />
                 ))}
@@ -194,7 +194,7 @@ export default function Dashboard() {
                     : `งานที่ปักหมุดไว้ (${pinnedMainAssignments.length})`}
                 </span>
               </h3>
-              <div className={viewType === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
+              <div className={viewType === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
                 {pinnedMainAssignments.map((assignment) => (
                   <AssignmentCard
                     key={assignment.id}
@@ -237,7 +237,7 @@ export default function Dashboard() {
               </div>
             </div>
           ) : mainListAssignments.length > 0 ? (
-            <div className={viewType === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
+            <div className={viewType === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
               {mainListAssignments.map((assignment) => (
                 <AssignmentCard
                   key={assignment.id}
@@ -274,7 +274,7 @@ export default function Dashboard() {
               </button>
 
               {showReadMaterials && (
-                <div className={`mt-3 ${viewType === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}`}>
+                <div className={`mt-3 ${viewType === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-2'}`}>
                   {readMaterialsList.map((assignment) => (
                     <AssignmentCard
                       key={assignment.id}

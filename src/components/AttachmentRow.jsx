@@ -78,7 +78,7 @@ export default function AttachmentRow({
         href={safeLink}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2.5 hover:bg-[var(--surface-hover)]/60 transition-colors group/file focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)]"
+        className="flex-1 min-w-0 min-h-11 flex items-center gap-2.5 px-3 py-2.5 hover:bg-[var(--surface-hover)]/60 transition-colors group/file focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)]"
       >
         <div className="w-8 h-8 rounded-lg bg-[var(--surface)] border border-[var(--border)] group-hover/file:border-[var(--primary)]/40 flex items-center justify-center shrink-0 text-[var(--primary-bright)] transition-colors">
           {resolvedDriveId ? (
@@ -121,7 +121,7 @@ export default function AttachmentRow({
               ? `Ask AI to read ${attachment.name}`
               : `ให้ AI อ่านไฟล์ ${attachment.name}`
           }
-          className="shrink-0 px-3 border-l border-[var(--border)] bg-[var(--primary)]/[0.08] hover:bg-[var(--primary)] text-[var(--primary-bright)] hover:text-white flex items-center justify-center gap-1.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary-bright)]"
+          className="shrink-0 min-h-11 px-3 border-l border-[var(--border)] bg-[var(--primary)]/[0.08] hover:bg-[var(--primary)] text-[var(--primary-bright)] hover:text-white flex items-center justify-center gap-1.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary-bright)]"
         >
           <MessageCircle size={13} strokeWidth={1.8} className="shrink-0" />
           <span>{lang === 'en' ? 'Ask AI' : 'ถาม AI'}</span>
