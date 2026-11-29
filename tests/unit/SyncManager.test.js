@@ -24,9 +24,15 @@ describe('SyncManager Merge Logic', () => {
       expect(syncManager.mergeEntitiesById([], remote, false)).toEqual(remote);
     });
 
-    it('should NOT return remote items if local is newer (simulate local deletion)', () => {
-      const remote = [{ id: '1', name: 'Task 1' }];
-      expect(syncManager.mergeEntitiesById([], remote, true)).toEqual([]);
+    it('should preserve newly created remote items even when localIsNewer is true (fixes silent deletion bug)', () => {
+      const remote = [{ id: '1', name: 'Task 1', updatedAt: '2026-01-01T00:00:00Z' }];
+      expect(syncManager.mergeEntitiesById([], remote, true)).toEqual(remote);
+    });
+
+    it('should NOT return remote items when invalidated by a newer deletion tombstone', () => {
+      const remote = [{ id: '1', name: 'Task 1', updatedAt: '2026-01-01T00:00:00Z' }];
+      const tombstones = new Map([['1', '2026-01-02T00:00:00Z']]);
+      expect(syncManager.mergeEntitiesById([], remote, true, tombstones)).toEqual([]);
     });
 
     it('should overwrite local item with remote item if remote updatedAt is newer', () => {

@@ -11,7 +11,10 @@ import {
   MessageSquare,
   Clock,
   GraduationCap,
-  ClipboardList
+  ClipboardList,
+  HardDrive,
+  Download,
+  Upload
 } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { useAuth } from '../contexts/AuthContext';
@@ -24,6 +27,7 @@ import { examRepository } from '../repositories/examRepository';
 import { getMergedExams } from '../utils/examMerger';
 import { getAppsScriptTemplate } from '../utils/appsScriptTemplate';
 import { decodeKmutnbStudentId } from '../utils/kmutnbStudentId';
+import { exportAccountBackup, importAccountBackup, getStorageUsageReport } from '../utils/backupRestore';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime, forceCheckPwaUpdate } from '../config/version';
 import PageHeader from '../components/PageHeader';
 import DiscordAssistantPanel from '../components/DiscordAssistantPanel';
@@ -124,7 +128,9 @@ export default function Settings() {
   const [isResettingCalendar, setIsResettingCalendar] = useState(false);
   const [calendarSyncState, setCalendarSyncState] = useState(calendarSyncManager.state);
   const [resetMessage, setResetMessage] = useState('');
+  const [backupFeedback, setBackupFeedback] = useState(null);
   const [examCacheTick, setExamCacheTick] = useState(0);
+  const backupInputRef = useRef(null);
   const timersRef = useRef([]);
 
   useEffect(() => {
@@ -183,6 +189,70 @@ export default function Settings() {
     if (!cached.success || !cached.data) return [];
     return getMergedExams(cached.data.exams || [], cached.data.manualExams || []);
   }, [activeUserEmail, examCacheTick]);
+
+  const storageReport = useMemo(() => {
+    void examCacheTick;
+    void saveSuccess;
+    void backupFeedback;
+    return getStorageUsageReport(activeUserEmail);
+  }, [activeUserEmail, examCacheTick, saveSuccess, backupFeedback]);
+
+  const handleExportBackup = () => {
+    if (!activeUserEmail) return;
+    try {
+      const { json, fileName } = exportAccountBackup(activeUserEmail);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setBackupFeedback({
+        type: 'success',
+        text: isTh
+          ? `ส่งออกไฟล์สำรองข้อมูล (${fileName}) เรียบร้อยแล้ว`
+          : `Exported backup file (${fileName})`
+      });
+    } catch (err) {
+      setBackupFeedback({
+        type: 'error',
+        text: err?.message || (isTh ? 'ส่งออกไฟล์สำรองข้อมูลไม่สำเร็จ' : 'Failed to export backup')
+      });
+    }
+    const id = setTimeout(() => setBackupFeedback(null), 5000);
+    timersRef.current.push(id);
+  };
+
+  const handleImportBackupFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !activeUserEmail) return;
+    try {
+      const rawText = await file.text();
+      const result = importAccountBackup(rawText, activeUserEmail, { mode: 'merge' });
+      if (!result.ok) {
+        setBackupFeedback({ type: 'error', text: result.error });
+      } else {
+        setExamCacheTick((v) => v + 1);
+        setBackupFeedback({
+          type: 'success',
+          text: isTh
+            ? `กู้คืนและผสานข้อมูลสำเร็จ (${result.restoredKeyCount} หมวด) และคิวซิงก์ขึ้น Google Drive แล้ว`
+            : `Merged backup cleanly (${result.restoredKeyCount} datasets) and queued Google Drive sync`
+        });
+      }
+    } catch (err) {
+      setBackupFeedback({
+        type: 'error',
+        text: err?.message || (isTh ? 'ไม่สามารถอ่านไฟล์สำรองข้อมูลได้' : 'Could not read backup file')
+      });
+    }
+    const id = setTimeout(() => setBackupFeedback(null), 5000);
+    timersRef.current.push(id);
+  };
 
   const generatedAppsScript = useMemo(
     () =>
@@ -568,6 +638,108 @@ export default function Settings() {
                     </button>
                   </div>
                 </form>
+
+                {/* Local Storage Usage & JSON Backup / Restore Ledger */}
+                {hasAccountSession && (
+                  <div className="pt-6 space-y-4" data-testid="settings-storage-backup">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-medium text-[var(--text-heading)] flex items-center gap-2">
+                          <HardDrive size={15} strokeWidth={1.5} className="text-[var(--text-muted)] shrink-0" />
+                          <span>{isTh ? 'พื้นที่จัดเก็บและการสำรองข้อมูล' : 'Local storage & JSON backup'}</span>
+                        </h3>
+                        <p className="text-xs text-[var(--text-secondary)]">
+                          {storageReport.storageType === 'sessionStorage'
+                            ? (isTh
+                                ? 'โหมดเครื่องสาธารณะ (Session-only): ข้อมูลจะถูกล้างอัตโนมัติเมื่อปิดแท็บ'
+                                : 'Public PC mode (Session-only): local records clear automatically when you close this tab')
+                            : (isTh
+                                ? 'สำรองโน้ตสรุป ตารางเรียน งานที่เพิ่มเอง และเกรดเป็นไฟล์ JSON หรือกู้คืนแบบผสานข้อมูล'
+                                : 'Export your notes, timetable, custom tasks, and grades as JSON or safely merge a backup')}
+                        </p>
+                      </div>
+                      {storageReport.pendingSyncCount > 0 && (
+                        <span
+                          data-testid="pending-sync-badge"
+                          className="self-start sm:self-auto text-[11px] font-mono px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-amber-200 whitespace-nowrap"
+                        >
+                          {isTh
+                            ? `รอซิงก์ ${storageReport.pendingSyncCount} รายการ`
+                            : `${storageReport.pendingSyncCount} pending sync`}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Storage Usage Meter */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+                        <span>
+                          {storageReport.totalKb} KB / 5,120 KB ({storageReport.percentUsed}%)
+                        </span>
+                        <span className="text-[var(--text-muted)]">
+                          {isTh
+                            ? `ข้อมูลหลัก ${storageReport.durableKb} KB · แคช ${storageReport.cacheKb} KB · แชท AI ${storageReport.aiChatKb} KB`
+                            : `Durable ${storageReport.durableKb} KB · Cache ${storageReport.cacheKb} KB · AI Chat ${storageReport.aiChatKb} KB`}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[var(--surface-elevated)] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            storageReport.percentUsed > 80
+                              ? 'bg-rose-400'
+                              : storageReport.percentUsed > 55
+                                ? 'bg-amber-400'
+                                : 'bg-[var(--primary)]'
+                          }`}
+                          style={{ width: `${Math.max(2, storageReport.percentUsed)}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {backupFeedback && (
+                      <div
+                        role={backupFeedback.type === 'error' ? 'alert' : 'status'}
+                        className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                          backupFeedback.type === 'error'
+                            ? 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                            : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                        }`}
+                      >
+                        {backupFeedback.text}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        data-testid="export-backup-btn"
+                        onClick={handleExportBackup}
+                        className="h-9 inline-flex items-center gap-1.5 bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] border border-[var(--border)] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        <Download size={14} strokeWidth={1.5} />
+                        <span>{isTh ? 'ส่งออก Backup (.json)' : 'Export JSON Backup'}</span>
+                      </button>
+
+                      <input
+                        ref={backupInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        onChange={handleImportBackupFile}
+                        className="hidden"
+                        data-testid="import-backup-input"
+                      />
+                      <button
+                        type="button"
+                        data-testid="import-backup-btn"
+                        onClick={() => backupInputRef.current?.click()}
+                        className="h-9 inline-flex items-center gap-1.5 bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border)] px-3.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        <Upload size={14} strokeWidth={1.5} />
+                        <span>{isTh ? 'นำเข้า & ผสาน Backup' : 'Import & Merge Backup'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

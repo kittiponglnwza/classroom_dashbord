@@ -6,6 +6,7 @@ import { examRepository } from '../../repositories/examRepository';
 import { syncManager } from '../../services/SyncManager';
 import { calendarSyncManager } from '../../services/CalendarSyncManager';
 import { getToken, recordDeletedId } from '../../utils/storage';
+import { nextHlc } from '../../utils/hlc';
 import { logger } from '../../utils/logger';
 import { EXAM_CONFIG } from '../../config/exam';
 import { t } from '../../utils/i18n';
@@ -310,19 +311,23 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
 
   const handleSaveManualExam = useCallback((examData) => {
     let updatedManual = [...manualExamList];
+    const nowIso = new Date().toISOString();
+    const hlc = nextHlc();
     if (examData.id && examData.id !== 'new') {
       const idx = updatedManual.findIndex(ex => ex.id === examData.id);
       if (idx !== -1) {
         updatedManual[idx] = {
           ...examData,
-          updatedAt: new Date().toISOString()
+          updatedAt: nowIso,
+          updatedHlc: hlc
         };
       }
     } else {
       updatedManual.push({
         ...examData,
         id: `manual-exam-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        updatedAt: new Date().toISOString()
+        updatedAt: nowIso,
+        updatedHlc: hlc
       });
     }
 
@@ -331,11 +336,13 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
     examRepository.saveToCache(activeEmail, examList, updatedManual, unlistedInfo);
     notifyExamsUpdated(activeEmail);
 
-    // Queue synchronization with Google Drive
+    // Queue synchronization with Google Drive (also records dirty/outbox when offline or cached)
     const token = getToken();
-    if (token && activeEmail) {
+    if (activeEmail) {
       syncManager.queueSync(token, activeEmail);
-      calendarSyncManager.queueSync(token, activeEmail);
+      if (token) {
+        calendarSyncManager.queueSync(token, activeEmail);
+      }
     }
   }, [manualExamList, examList, unlistedInfo, activeEmail]);
 
@@ -349,11 +356,13 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
     examRepository.saveToCache(activeEmail, examList, updatedManual, unlistedInfo);
     notifyExamsUpdated(activeEmail);
 
-    // Queue synchronization with Google Drive
+    // Queue synchronization with Google Drive (also records dirty/outbox when offline or cached)
     const token = getToken();
-    if (token && activeEmail) {
+    if (activeEmail) {
       syncManager.queueSync(token, activeEmail);
-      calendarSyncManager.queueSync(token, activeEmail);
+      if (token) {
+        calendarSyncManager.queueSync(token, activeEmail);
+      }
     }
   }, [examList, unlistedInfo, activeEmail]);
 

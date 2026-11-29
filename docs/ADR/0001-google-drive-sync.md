@@ -9,7 +9,10 @@ CH Classroom Hub needs to sync user preferences, hidden courses, task completion
 
 ## Decision
 
-Use the Google Drive AppData API (`https://www.googleapis.com/auth/drive.appdata`) as the remote sync store (`classroom_hub_sync_settings.json`).
+Use the Google Drive AppData API (`https://www.googleapis.com/auth/drive.appdata`) as the remote sync store using a **Single-Writer Per-Device + Compacted Base Snapshot** model:
+- Each device writes its changes exclusively to its own file (`ch_dev_<deviceId>.json`) to eliminate concurrent `PATCH` lost updates under Google Drive API v3's lack of atomic `If-Match` CAS.
+- Periodic compaction merges device files back into `classroom_hub_sync_settings.json` for fast cold boot and 100% backward compatibility with v2 clients.
+- Regenerable API caches (`resources`, `topics`) stay local-only so Drive payloads fit safely under the 64 KiB `pagehide` `keepalive` limit.
 
 ## Rationale
 
@@ -19,5 +22,5 @@ Use the Google Drive AppData API (`https://www.googleapis.com/auth/drive.appdata
 
 ## Consequences
 
-- **Trade-off**: Google Drive requests are noticeably slower than a dedicated database API.
-- **Mitigation**: All reads come from `localStorage` first (`StorageRepository` with an in-memory cache). Syncing runs in the background, checks `file.modifiedTime` before downloading `alt=media`, and merges collections item-by-item using field timestamps and deletion tombstones so devices converge cleanly without overwriting edits.
+- **Trade-off**: Google Drive requests are slower than a dedicated database API and lack server-side CAS locks.
+- **Mitigation**: All reads come from local scoped storage first (`StorageRepository` with an in-memory cache + persistent offline outbox). Cross-tab sync is serialized via Web Locks API (`navigator.locks`) and `BroadcastChannel`. Syncing checks per-file `headRevisionId`/`modifiedTime` before downloading `alt=media`, merges entities and preferences deterministically via Hybrid Logical Clocks (HLC), per-field LWW registers, Observed-Remove preference maps, and 180-day tombstones, and verifies payload checksums with automatic Google Drive Revisions API recovery on corruption.

@@ -7,6 +7,36 @@ import { SyncRecord } from '../types/models';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const memoryCache = new Map<string, SyncRecord<any>>();
 const rawCache = new Map<string, string>();
+let remoteApplyDepth = 0;
+
+const OUTBOX_KEY_PREFIX = 'classroom_hub_sync_outbox_';
+const DIRTY_KEY_PREFIX = 'classroom_hub_drive_dirty_';
+
+const DURABLE_SYNCABLE_BASE_KEYS = new Set<string>([
+  STORAGE_CONFIG.keys.assignments,
+  STORAGE_CONFIG.keys.courses,
+  STORAGE_CONFIG.keys.schedule,
+  STORAGE_CONFIG.keys.hiddenCourses,
+  STORAGE_CONFIG.keys.pinnedItems,
+  STORAGE_CONFIG.keys.courseNotes,
+  STORAGE_CONFIG.keys.exams,
+  STORAGE_CONFIG.keys.academic,
+  STORAGE_CONFIG.keys.profile,
+  'classroom_hub_enable_email_alerts',
+  'classroom_hub_alert_settings',
+  'classroom_hub_sunday_digest_time',
+  'classroom_hub_notification_history',
+  'classroom_hub_sent_notifications',
+  'classroom_hub_notification_ledger',
+  'classroom_hub_daily_email_limit',
+  'classroom_hub_deleted_ids',
+  'classroom_hub_pref_hlc',
+]);
+
+const REGENERABLE_CACHE_PREFIXES = [
+  STORAGE_CONFIG.keys.resources,
+  STORAGE_CONFIG.keys.topics,
+];
 
 const NON_ACCOUNT_STORAGE_KEYS = new Set([
   'classroom_hub_remember_me',
@@ -128,6 +158,25 @@ export class StorageRepository {
           throw new ValidationError('Academic semesters and enrolledCourses must be arrays.');
         }
       }
+
+      if (key === STORAGE_CONFIG.keys.courseNotes) {
+        if (!Array.isArray(data)) throw new ValidationError('Course notes must be an array.');
+        data.forEach(item => {
+          if (!item || typeof item !== 'object' || !(item as Record<string, unknown>).id) {
+            throw new ValidationError('Course note must contain an id.');
+          }
+        });
+      }
+
+      if (key === STORAGE_CONFIG.keys.hiddenCourses || key === STORAGE_CONFIG.keys.pinnedItems) {
+        if (!Array.isArray(data)) throw new ValidationError(`${key} must be an array.`);
+      }
+
+      if (key === 'classroom_hub_alert_settings') {
+        if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+          throw new ValidationError('Alert settings must be an object.');
+        }
+      }
     } catch (err) {
       logger.error(`Validation failed for key: ${key}`, err);
       throw err;
@@ -197,6 +246,140 @@ export class StorageRepository {
     }
   }
 
+  static beginRemoteApply(): void {
+    remoteApplyDepth += 1;
+  }
+
+  static endRemoteApply(): void {
+    remoteApplyDepth = Math.max(0, remoteApplyDepth - 1);
+  }
+
+  static isApplyingRemote(): boolean {
+    return remoteApplyDepth > 0;
+  }
+
+  /**
+   * Records a durable local mutation in the account's scoped persistent sync outbox
+   * so offline or cached-mode changes survive refreshes and flush on next connection.
+   */
+  static recordOutboxChange(baseKey: string, email: string, timestamp?: string): void {
+    const lowerEmail = String(email || '').toLowerCase().trim();
+    if (!lowerEmail || !baseKey) return;
+    try {
+      const store = this.getScopedStorage();
+      const nowIso = timestamp || new Date().toISOString();
+      const outboxKey = `${OUTBOX_KEY_PREFIX}${lowerEmail}`;
+      let entries: Record<string, string> = {};
+      const raw = store.getItem(outboxKey);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            entries = parsed;
+          }
+        } catch {
+          entries = {};
+        }
+      }
+      entries[baseKey] = nowIso;
+      store.setItem(outboxKey, JSON.stringify(entries));
+      store.setItem(`${DIRTY_KEY_PREFIX}${lowerEmail}`, nowIso);
+    } catch {
+      // Ignore quota / restricted storage errors for outbox metadata
+    }
+  }
+
+  static getOutboxChanges(email: string): Record<string, string> {
+    const lowerEmail = String(email || '').toLowerCase().trim();
+    if (!lowerEmail) return {};
+    try {
+      const store = this.getScopedStorage();
+      const raw = store.getItem(`${OUTBOX_KEY_PREFIX}${lowerEmail}`);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  static clearOutboxChanges(email: string): void {
+    const lowerEmail = String(email || '').toLowerCase().trim();
+    if (!lowerEmail) return;
+    const outboxKey = `${OUTBOX_KEY_PREFIX}${lowerEmail}`;
+    const dirtyKey = `${DIRTY_KEY_PREFIX}${lowerEmail}`;
+    try {
+      this.getScopedStorage().removeItem(outboxKey);
+      this.getScopedStorage().removeItem(dirtyKey);
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(outboxKey);
+        localStorage.removeItem(dirtyKey);
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(outboxKey);
+        sessionStorage.removeItem(dirtyKey);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /**
+   * Computes current scoped storage usage breakdown for the Settings Storage Usage meter.
+   */
+  static getStorageUsageStats(email = ''): {
+    storageType: 'localStorage' | 'sessionStorage';
+    totalBytes: number;
+    durableBytes: number;
+    cacheBytes: number;
+    aiChatBytes: number;
+    quotaBytes: number;
+    keyCount: number;
+  } {
+    const store = this.getScopedStorage();
+    const isSession = typeof sessionStorage !== 'undefined' && store === sessionStorage;
+    const lowerEmail = String(email || '').toLowerCase().trim();
+    let totalBytes = 0;
+    let durableBytes = 0;
+    let cacheBytes = 0;
+    let aiChatBytes = 0;
+    let keyCount = 0;
+
+    try {
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (!k || !k.startsWith('classroom_hub_')) continue;
+        if (lowerEmail && !NON_ACCOUNT_STORAGE_KEYS.has(k) && !k.includes(lowerEmail) && k !== 'classroom_hub_device_id') {
+          continue;
+        }
+        const val = store.getItem(k) || '';
+        const bytes = (k.length + val.length) * 2; // UTF-16 code units in Web Storage
+        totalBytes += bytes;
+        keyCount += 1;
+
+        if (k.endsWith('_ai_chat_history')) {
+          aiChatBytes += bytes;
+        } else if (REGENERABLE_CACHE_PREFIXES.some(p => k === p || k.startsWith(`${p}_`))) {
+          cacheBytes += bytes;
+        } else {
+          durableBytes += bytes;
+        }
+      }
+    } catch {
+      // Ignore restricted storage iteration errors
+    }
+
+    return {
+      storageType: isSession ? 'sessionStorage' : 'localStorage',
+      totalBytes,
+      durableBytes,
+      cacheBytes,
+      aiChatBytes,
+      quotaBytes: 5 * 1024 * 1024,
+      keyCount,
+    };
+  }
+
   /**
    * Write data to storage (Memory Cache & Scoped Storage) with schema validation and updatedAt
    */
@@ -219,15 +402,12 @@ export class StorageRepository {
       memoryCache.set(cacheKey, payload);
       rawCache.set(cacheKey, serialized);
 
-      const isSyncableUserKey =
-        baseKey === STORAGE_CONFIG.keys.assignments ||
-        baseKey === STORAGE_CONFIG.keys.courses ||
-        baseKey === STORAGE_CONFIG.keys.schedule ||
-        baseKey === STORAGE_CONFIG.keys.hiddenCourses ||
-        baseKey === STORAGE_CONFIG.keys.academic;
-      if (email && isSyncableUserKey) {
-        const timeKey = `classroom_hub_settings_last_updated_${email.toLowerCase().trim()}`;
+      const isSyncableUserKey = DURABLE_SYNCABLE_BASE_KEYS.has(baseKey);
+      if (email && isSyncableUserKey && remoteApplyDepth === 0) {
+        const lowerEmail = email.toLowerCase().trim();
+        const timeKey = `classroom_hub_settings_last_updated_${lowerEmail}`;
         store.setItem(timeKey, payload.timestamp);
+        this.recordOutboxChange(baseKey, lowerEmail, payload.timestamp);
       }
     };
 

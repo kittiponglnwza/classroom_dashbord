@@ -380,9 +380,7 @@ export const AuthProvider = ({ children }) => {
     saveProfile(profileToSave, email);
     setProfile(profileToSave);
     setRememberedAccount(getRememberMe() ? buildRememberedAccount(email) : null);
-    if (accessToken) {
-      syncManager.queueSync(accessToken, email);
-    }
+    syncManager.queueSync(getToken() || accessToken, email);
   }, [accessToken]);
 
   const updateProfileFromGoogle = useCallback((userProfile) => {

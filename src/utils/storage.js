@@ -3,6 +3,7 @@ import { StorageRepository } from '../repositories/StorageRepository';
 import { STORAGE_CONFIG } from '../config/storage';
 import { DEFAULT_CURRICULUM_CATEGORIES } from './academicUtils';
 import { migrateAlertSettings } from '../services/notifications/notificationSchema';
+import { nextHlc, hlcTimestampMs, compareHlc } from './hlc';
 
 const KEYS = STORAGE_CONFIG.keys;
 
@@ -151,7 +152,9 @@ export const getLastSync = (email) => {
 };
 
 const DELETED_IDS_KEY = 'classroom_hub_deleted_ids';
-const TOMBSTONE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const PREF_HLC_KEY = 'classroom_hub_pref_hlc';
+const TOMBSTONE_RETENTION_MS = 180 * 24 * 60 * 60 * 1000; // 180 days (covers full semester + breaks)
+const MAX_TOMBSTONES = 2000;
 
 export const getDeletedIds = (email) => {
   if (!email) return [];
@@ -165,16 +168,83 @@ export const recordDeletedId = (entityType, id, email) => {
   const cutoff = Date.now() - TOMBSTONE_RETENTION_MS;
   const filtered = current.filter(entry => {
     if (!entry || !entry.id || !entry.entityType) return false;
-    const t = new Date(entry.deletedAt || 0).getTime();
+    const t = hlcTimestampMs(entry.deletedHlc || entry.deletedAt || 0);
     if (!Number.isFinite(t) || t < cutoff) return false;
     return !(entry.entityType === entityType && String(entry.id) === String(id));
   });
   filtered.push({
     entityType,
     id: String(id),
-    deletedAt: new Date().toISOString()
+    deletedAt: new Date().toISOString(),
+    deletedHlc: nextHlc()
   });
-  StorageRepository.set(DELETED_IDS_KEY, filtered.slice(-500), email);
+  filtered.sort((a, b) => compareHlc(a.deletedHlc || a.deletedAt, b.deletedHlc || b.deletedAt));
+  StorageRepository.set(DELETED_IDS_KEY, filtered.slice(-MAX_TOMBSTONES), email);
+};
+
+export const getPrefHlc = (email) => {
+  if (!email) return { hiddenCourses: {}, pinnedItems: {} };
+  const stored = StorageRepository.get(PREF_HLC_KEY, email, true);
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+    return { hiddenCourses: {}, pinnedItems: {} };
+  }
+  return {
+    hiddenCourses: stored.hiddenCourses && typeof stored.hiddenCourses === 'object' ? stored.hiddenCourses : {},
+    pinnedItems: stored.pinnedItems && typeof stored.pinnedItems === 'object' ? stored.pinnedItems : {}
+  };
+};
+
+const updatePrefHlcSet = (bucket, prevIds, nextIds, email) => {
+  if (!email) return;
+  const currentMap = getPrefHlc(email);
+  const bucketMap = { ...(currentMap[bucket] || {}) };
+  const prevSet = new Set((Array.isArray(prevIds) ? prevIds : []).map(String));
+  const nextSet = new Set((Array.isArray(nextIds) ? nextIds : []).map(String));
+  const hlc = nextHlc();
+
+  nextSet.forEach((id) => {
+    if (!prevSet.has(id) || !bucketMap[id] || bucketMap[id].active !== true) {
+      bucketMap[id] = { active: true, hlc };
+    }
+  });
+  prevSet.forEach((id) => {
+    if (!nextSet.has(id)) {
+      bucketMap[id] = { active: false, hlc };
+    }
+  });
+
+  StorageRepository.set(PREF_HLC_KEY, {
+    ...currentMap,
+    [bucket]: bucketMap
+  }, email);
+};
+
+const stampFieldHlcs = (prevObj, nextObj) => {
+  const prev = prevObj && typeof prevObj === 'object' ? prevObj : {};
+  const next = nextObj && typeof nextObj === 'object' ? nextObj : {};
+  const prevFieldHlc = prev._fieldHlc && typeof prev._fieldHlc === 'object' ? prev._fieldHlc : {};
+  const nextFieldHlc = {
+    ...prevFieldHlc,
+    ...(next._fieldHlc && typeof next._fieldHlc === 'object' ? next._fieldHlc : {})
+  };
+  let hlc = '';
+  const ensureHlc = () => {
+    if (!hlc) hlc = nextHlc();
+    return hlc;
+  };
+  Object.keys(next).forEach((k) => {
+    if (k === '_fieldHlc' || k === 'updatedAt' || k === 'updatedHlc') return;
+    const prevVal = prev[k];
+    const nextVal = next[k];
+    const changed = JSON.stringify(prevVal) !== JSON.stringify(nextVal);
+    if (changed || !nextFieldHlc[k]) {
+      nextFieldHlc[k] = ensureHlc();
+    }
+  });
+  return {
+    ...next,
+    _fieldHlc: nextFieldHlc
+  };
 };
 
 /* Scoped Assignments fetching */
@@ -231,10 +301,16 @@ export const syncClassroomAssignments = (apiAssignments, email) => {
         ...apiAssign,
         dueDate: localAssign.customDueDate ? localAssign.dueDate : apiAssign.dueDate,
         customDueDate: Boolean(localAssign.customDueDate),
+        dueDateUpdatedAt: localAssign.dueDateUpdatedAt || undefined,
+        dueDateHlc: localAssign.dueDateHlc || undefined,
         notes: localAssign.notes || '',
+        notesUpdatedAt: localAssign.notesUpdatedAt || undefined,
+        notesHlc: localAssign.notesHlc || undefined,
         status: resolvedStatus,
         statusUpdatedAt: localAssign.statusUpdatedAt || undefined,
-        updatedAt: localAssign.updatedAt || nowIso
+        statusHlc: localAssign.statusHlc || undefined,
+        updatedAt: localAssign.updatedAt || nowIso,
+        updatedHlc: localAssign.updatedHlc || undefined
       };
     }
     return {
@@ -253,9 +329,10 @@ export const syncClassroomAssignments = (apiAssignments, email) => {
 export const updateAssignmentStatus = (id, status, email) => {
   const assignments = getAssignments(email);
   const nowIso = new Date().toISOString();
+  const hlc = nextHlc();
   const updated = assignments.map(a =>
     String(a.id) === String(id)
-      ? { ...a, status, updatedAt: nowIso, statusUpdatedAt: nowIso }
+      ? { ...a, status, updatedAt: nowIso, statusUpdatedAt: nowIso, updatedHlc: hlc, statusHlc: hlc }
       : a
   );
   saveAssignments(updated, email);
@@ -264,14 +341,41 @@ export const updateAssignmentStatus = (id, status, email) => {
 
 export const updateAssignmentDueDate = (id, dueDate, email) => {
   const assignments = getAssignments(email);
-  const updated = assignments.map(a => String(a.id) === String(id) ? { ...a, dueDate, customDueDate: Boolean(dueDate), updatedAt: new Date().toISOString() } : a);
+  const nowIso = new Date().toISOString();
+  const hlc = nextHlc();
+  const updated = assignments.map(a =>
+    String(a.id) === String(id)
+      ? {
+          ...a,
+          dueDate,
+          customDueDate: Boolean(dueDate),
+          updatedAt: nowIso,
+          dueDateUpdatedAt: nowIso,
+          updatedHlc: hlc,
+          dueDateHlc: hlc
+        }
+      : a
+  );
   saveAssignments(updated, email);
   return updated;
 };
 
 export const updateAssignmentNotes = (id, notes, email) => {
   const assignments = getAssignments(email);
-  const updated = assignments.map(a => String(a.id) === String(id) ? { ...a, notes, updatedAt: new Date().toISOString() } : a);
+  const nowIso = new Date().toISOString();
+  const hlc = nextHlc();
+  const updated = assignments.map(a =>
+    String(a.id) === String(id)
+      ? {
+          ...a,
+          notes,
+          updatedAt: nowIso,
+          notesUpdatedAt: nowIso,
+          updatedHlc: hlc,
+          notesHlc: hlc
+        }
+      : a
+  );
   saveAssignments(updated, email);
   return updated;
 };
@@ -279,10 +383,13 @@ export const updateAssignmentNotes = (id, notes, email) => {
 export const addAssignment = (assignment, email) => {
   const assignments = getAssignments(email);
   const nowIso = new Date().toISOString();
+  const hlc = nextHlc();
   const newAssignment = {
     id: `assign-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     updatedAt: nowIso,
     statusUpdatedAt: nowIso,
+    updatedHlc: hlc,
+    statusHlc: hlc,
     ...assignment
   };
   const updated = [newAssignment, ...assignments];
@@ -330,7 +437,9 @@ export const getProfile = (email) => {
 
 export const saveProfile = (profile, email) => {
   const userEmail = email || profile.email || getActiveEmail();
-  StorageRepository.set(KEYS.profile, profile, userEmail);
+  const prev = userEmail ? StorageRepository.get(KEYS.profile, userEmail, true) : null;
+  const stamped = userEmail ? stampFieldHlcs(prev, profile) : profile;
+  StorageRepository.set(KEYS.profile, stamped, userEmail);
 };
 
 /* Schedule Helpers */
@@ -477,9 +586,11 @@ export const resetDatabase = (email) => {
     StorageRepository.remove(KEYS.academic, userEmail);
     StorageRepository.remove(KEYS.courseNotes, userEmail);
     StorageRepository.remove(DELETED_IDS_KEY, userEmail);
+    StorageRepository.remove(PREF_HLC_KEY, userEmail);
     StorageRepository.remove(`classroom_hub_calendar_event_map_${userEmail}`);
     StorageRepository.remove(`classroom_hub_settings_last_updated_${userEmail}`);
     StorageRepository.remove(`classroom_hub_drive_dirty_${userEmail}`);
+    StorageRepository.remove(`classroom_hub_sync_outbox_${userEmail}`);
     StorageRepository.remove(`classroom_hub_${userEmail}_language`);
     StorageRepository.remove(`classroom_hub_${userEmail}_ai_chat_history`);
     StorageRepository.remove(`classroom_hub_schema_version_${userEmail}`);
@@ -499,7 +610,12 @@ export const getHiddenCourses = (email) => {
 };
 
 export const saveHiddenCourses = (hiddenIds, email) => {
-  StorageRepository.set(KEYS.hiddenCourses, hiddenIds, email);
+  const prev = email ? getHiddenCourses(email) : [];
+  const normalized = Array.isArray(hiddenIds) ? Array.from(new Set(hiddenIds.map(String))) : [];
+  StorageRepository.set(KEYS.hiddenCourses, normalized, email);
+  if (email) {
+    updatePrefHlcSet('hiddenCourses', prev, normalized, email);
+  }
 };
 
 /* Pinned Items (Assignments & Course Resources) */
@@ -509,8 +625,12 @@ export const getPinnedItems = (email) => {
 };
 
 export const savePinnedItems = (pinnedIds, email) => {
+  const prev = email ? getPinnedItems(email) : [];
   const normalized = Array.isArray(pinnedIds) ? Array.from(new Set(pinnedIds.map(String))) : [];
   StorageRepository.set(KEYS.pinnedItems, normalized, email);
+  if (email) {
+    updatePrefHlcSet('pinnedItems', prev, normalized, email);
+  }
 };
 
 /* Course Notes (Per-Course Study Notes & Saved AI Summaries) */
@@ -526,6 +646,7 @@ export const saveCourseNotes = (notes, email) => {
 export const addCourseNote = (note, email) => {
   const existing = getCourseNotes(email);
   const nowIso = new Date().toISOString();
+  const hlc = nextHlc();
   const newNote = {
     id: `cnote-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     courseId: '',
@@ -537,6 +658,7 @@ export const addCourseNote = (note, email) => {
     sourceFile: '',
     createdAt: nowIso,
     updatedAt: nowIso,
+    updatedHlc: hlc,
     ...note,
   };
   const updated = [newNote, ...existing];
@@ -547,8 +669,9 @@ export const addCourseNote = (note, email) => {
 export const updateCourseNote = (id, patch, email) => {
   const existing = getCourseNotes(email);
   const nowIso = new Date().toISOString();
+  const hlc = nextHlc();
   const updated = existing.map((item) =>
-    String(item.id) === String(id) ? { ...item, ...patch, updatedAt: nowIso } : item
+    String(item.id) === String(id) ? { ...item, ...patch, updatedAt: nowIso, updatedHlc: hlc } : item
   );
   saveCourseNotes(updated, email);
   return updated;
@@ -584,7 +707,8 @@ export const setSundayDigestTime = (time, email) => {
   StorageRepository.set('classroom_hub_sunday_digest_time', time, email);
   const stored = StorageRepository.get('classroom_hub_alert_settings', email, true);
   if (stored && typeof stored === 'object') {
-    StorageRepository.set('classroom_hub_alert_settings', { ...stored, weeklyDigestTime: time }, email);
+    const stamped = stampFieldHlcs(stored, { ...stored, weeklyDigestTime: time });
+    StorageRepository.set('classroom_hub_alert_settings', stamped, email);
   }
 };
 
@@ -596,9 +720,11 @@ export const getAlertSettings = (email) => {
 };
 
 export const saveAlertSettings = (settings, email) => {
+  const prev = email ? StorageRepository.get('classroom_hub_alert_settings', email, true) : null;
   const sundayTime = settings?.weeklyDigestTime || getSundayDigestTime(email);
   const normalized = migrateAlertSettings(settings, sundayTime);
-  StorageRepository.set('classroom_hub_alert_settings', normalized, email);
+  const stamped = email ? stampFieldHlcs(prev, normalized) : normalized;
+  StorageRepository.set('classroom_hub_alert_settings', stamped, email);
   if (settings?.weeklyDigestTime && settings.weeklyDigestTime !== getSundayDigestTime(email)) {
     StorageRepository.set('classroom_hub_sunday_digest_time', normalized.weeklyDigestTime, email);
   }

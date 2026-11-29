@@ -50,17 +50,14 @@ export const examRepository = {
         return Result.ok({ exams: [], manualExams: [], unlisted: null });
       }
 
-      // 3. TTL has expired, so wipe external exams but preserve manual exams
-      logger.info(`Exam cache expired for ${activeEmail}. Clearing external exams while preserving manual exams.`);
-      const updatedCache = {
+      // 3. TTL has expired — return expired view WITHOUT mutating storage on read
+      // (mutating storage during read would bump wrapper timestamps and clobber `unlisted` on Drive).
+      logger.info(`Exam cache expired for ${activeEmail}. Returning manual exams only without mutating storage.`);
+      return Result.ok({
         exams: [],
         manualExams: rawData.manualExams || [],
         unlisted: null
-      };
-
-      // Save the cleaned structure back to storage
-      StorageRepository.set(KEYS.exams, updatedCache, activeEmail);
-      return Result.ok(updatedCache);
+      });
 
     } catch (e) {
       logger.error('Failed reading exam cache', e);

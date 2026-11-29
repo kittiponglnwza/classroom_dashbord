@@ -8,6 +8,7 @@ import {
   getActiveEmail
 } from '../utils/storage';
 import { useAuth } from './AuthContext';
+import { StorageRepository } from '../repositories/StorageRepository';
 import { syncManager } from '../services/SyncManager';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { NotificationService } from '../services/NotificationService';
@@ -82,7 +83,17 @@ export const SettingsProvider = ({ children }) => {
       setDiscordTelemetry(NotificationLedger.getTelemetry(''));
       return;
     }
-    const savedUserLang = localStorage.getItem(`classroom_hub_${email}_language`);
+    const store = StorageRepository.getScopedStorage();
+    const userLangKey = `classroom_hub_${email}_language`;
+    let savedUserLang = store.getItem(userLangKey);
+    if (!savedUserLang && typeof localStorage !== 'undefined' && store !== localStorage) {
+      const legacyLang = localStorage.getItem(userLangKey);
+      if (legacyLang) {
+        try { store.setItem(userLangKey, legacyLang); } catch { /* ignore */ }
+        localStorage.removeItem(userLangKey);
+        savedUserLang = legacyLang;
+      }
+    }
     if (savedUserLang) {
       setLang(savedUserLang);
       const consent = getCookieConsent();
@@ -123,7 +134,13 @@ export const SettingsProvider = ({ children }) => {
     if (!consent || consent.preferences !== false) {
       localStorage.setItem('classroom_hub_language', nextLang);
       if (email) {
-        localStorage.setItem(`classroom_hub_${email}_language`, nextLang);
+        const store = StorageRepository.getScopedStorage();
+        const userLangKey = `classroom_hub_${email}_language`;
+        store.setItem(userLangKey, nextLang);
+        if (typeof localStorage !== 'undefined' && store !== localStorage) {
+          localStorage.removeItem(userLangKey);
+        }
+        StorageRepository.recordOutboxChange('language', email);
         syncManager.queueSync(accessToken, email);
       }
     }

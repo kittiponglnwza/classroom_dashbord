@@ -23,6 +23,7 @@ import { useClassroomUI } from '../contexts/ClassroomUIContext';
 import { useToast } from '../hooks/useToast';
 import { getCourseDotClass } from '../utils/colors';
 import { examRepository } from '../repositories/examRepository';
+import { StorageRepository } from '../repositories/StorageRepository';
 import { buildWorkspaceSnapshot, sendGeminiMessage } from '../services/api/geminiApi';
 
 const MAX_ATTACHMENTS = 3;
@@ -42,11 +43,25 @@ const getChatStorageKey = (email) =>
 
 const loadChatHistory = (email) => {
   const key = getChatStorageKey(email);
-  if (!key || typeof localStorage === 'undefined') {
+  if (!key || typeof window === 'undefined') {
     return { messages: [], lastInteractionId: null };
   }
   try {
-    const raw = localStorage.getItem(key);
+    const store = StorageRepository.getScopedStorage();
+    let raw = store.getItem(key);
+    // Migrate legacy localStorage copy into sessionStorage when Remember me is off, and purge from disk
+    if (!raw && typeof localStorage !== 'undefined' && store !== localStorage) {
+      const legacyRaw = localStorage.getItem(key);
+      if (legacyRaw) {
+        try {
+          store.setItem(key, legacyRaw);
+        } catch {
+          // Ignore quota errors
+        }
+        localStorage.removeItem(key);
+        raw = legacyRaw;
+      }
+    }
     if (!raw) return { messages: [], lastInteractionId: null };
     const parsed = JSON.parse(raw);
     const messages = Array.isArray(parsed?.messages)
@@ -66,10 +81,14 @@ const loadChatHistory = (email) => {
 
 const saveChatHistory = (email, messages, lastInteractionId) => {
   const key = getChatStorageKey(email);
-  if (!key || typeof localStorage === 'undefined') return;
+  if (!key || typeof window === 'undefined') return;
   try {
+    const store = StorageRepository.getScopedStorage();
     if (!Array.isArray(messages) || messages.length === 0) {
-      localStorage.removeItem(key);
+      store.removeItem(key);
+      if (typeof localStorage !== 'undefined' && store !== localStorage) {
+        localStorage.removeItem(key);
+      }
       return;
     }
     const compactMessages = messages.slice(-MAX_PERSISTED_MESSAGES).map((msg) => ({
@@ -95,7 +114,7 @@ const saveChatHistory = (email, messages, lastInteractionId) => {
       ...(msg.targetCourse ? { targetCourse: msg.targetCourse } : {}),
       ...(msg.sourceTitle ? { sourceTitle: msg.sourceTitle } : {}),
     }));
-    localStorage.setItem(
+    store.setItem(
       key,
       JSON.stringify({
         messages: compactMessages,
@@ -103,6 +122,9 @@ const saveChatHistory = (email, messages, lastInteractionId) => {
         updatedAt: Date.now(),
       })
     );
+    if (typeof localStorage !== 'undefined' && store !== localStorage) {
+      localStorage.removeItem(key);
+    }
   } catch {
     // Ignore storage quota / private mode errors
   }
@@ -110,9 +132,11 @@ const saveChatHistory = (email, messages, lastInteractionId) => {
 
 const clearChatHistory = (email) => {
   const key = getChatStorageKey(email);
-  if (!key || typeof localStorage === 'undefined') return;
+  if (!key || typeof window === 'undefined') return;
   try {
-    localStorage.removeItem(key);
+    StorageRepository.getScopedStorage().removeItem(key);
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key);
   } catch {
     // Ignore storage errors
   }

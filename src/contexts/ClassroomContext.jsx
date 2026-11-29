@@ -19,6 +19,7 @@ import { examRepository } from '../repositories/examRepository';
 import { parseKmutnbRegInput } from '../services/parsers/kmutnbRegParser';
 import { hashStudentIdForBridge } from '../utils/kmutnbStudentId';
 import { getCookieConsent } from '../utils/cookieConsent';
+import { nextHlc } from '../utils/hlc';
 import { useAuth } from './AuthContext';
 import { useSettings } from './SettingsContext';
 import { logger } from '../utils/logger';
@@ -122,9 +123,48 @@ export const ClassroomProvider = ({ children }) => {
         loadLocalData(activeEmail);
       }
     };
+    const handleRemoteApplied = (e) => {
+      const activeEmail = (getActiveEmail() || e?.detail?.email || '').toLowerCase().trim();
+      if (activeEmail) {
+        loadLocalData(activeEmail);
+        reloadSettings();
+      }
+    };
+    const handleSyncAlert = (e) => {
+      const detail = e?.detail || {};
+      const isTh = langRef.current === 'th';
+      if (detail.type === 'schema_too_new') {
+        addToast(
+          isTh
+            ? 'ข้อมูลบน Cloud เป็นเวอร์ชันใหม่กว่าตัวแอปนี้ กรุณารีเฟรชเพื่ออัปเดตแอปก่อนซิงก์'
+            : 'Cloud data uses a newer app version. Please refresh to update before syncing.',
+          'warning'
+        );
+      } else if (detail.type === 'recovered_revision') {
+        addToast(
+          isTh
+            ? 'กู้คืนข้อมูลซิงก์จากเวอร์ชันสำรองบน Google Drive สำเร็จ'
+            : 'Recovered cloud sync data from a previous Google Drive revision.',
+          'info'
+        );
+      } else if (detail.type === 'corrupted_aborted') {
+        addToast(
+          isTh
+            ? 'ไฟล์ซิงก์บน Google Drive เสียหาย ระบบหยุดเขียนทับเพื่อปกป้องข้อมูลของคุณแล้ว'
+            : 'Cloud sync file appears corrupted. Cloud overwrite was aborted to protect your data.',
+          'error'
+        );
+      }
+    };
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, [loadLocalData]);
+    window.addEventListener('classroom_hub_remote_applied', handleRemoteApplied);
+    window.addEventListener('classroom_hub_sync_alert', handleSyncAlert);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('classroom_hub_remote_applied', handleRemoteApplied);
+      window.removeEventListener('classroom_hub_sync_alert', handleSyncAlert);
+    };
+  }, [loadLocalData, reloadSettings, addToast]);
 
   // Handle Background Polling
   useBackgroundSync(isLoggedIn, accessToken);
@@ -284,14 +324,27 @@ export const ClassroomProvider = ({ children }) => {
       if (isStaleRun()) return false;
       classroomData = classroomRes;
 
-      const savedUserLang = localStorage.getItem(`classroom_hub_${userEmail}_language`);
+      const scopedStore = StorageRepository.getScopedStorage();
+      const userLangKey = `classroom_hub_${userEmail}_language`;
+      let savedUserLang = scopedStore.getItem(userLangKey);
+      if (!savedUserLang && typeof localStorage !== 'undefined' && scopedStore !== localStorage) {
+        const legacyLang = localStorage.getItem(userLangKey);
+        if (legacyLang) {
+          try { scopedStore.setItem(userLangKey, legacyLang); } catch { /* ignore */ }
+          localStorage.removeItem(userLangKey);
+          savedUserLang = legacyLang;
+        }
+      }
       const canPersistLang = getCookieConsent()?.preferences !== false;
       const effectiveLang = savedUserLang || currentLang;
       if (savedUserLang) {
         setLang(savedUserLang);
         if (canPersistLang) localStorage.setItem('classroom_hub_language', savedUserLang);
       } else if (canPersistLang) {
-        localStorage.setItem(`classroom_hub_${userEmail}_language`, currentLang);
+        scopedStore.setItem(userLangKey, currentLang);
+        if (typeof localStorage !== 'undefined' && scopedStore !== localStorage) {
+          localStorage.removeItem(userLangKey);
+        }
       }
 
       loadLocalData(userEmail);
@@ -533,8 +586,14 @@ export const ClassroomProvider = ({ children }) => {
   const handleUpdateAssignment = useCallback((id, patch) => {
     const email = getActiveEmail();
     const nowIso = new Date().toISOString();
+    const hlc = nextHlc();
+    const fieldMeta = {
+      ...(patch?.notes !== undefined ? { notesUpdatedAt: nowIso, notesHlc: hlc } : {}),
+      ...(patch?.dueDate !== undefined ? { dueDateUpdatedAt: nowIso, dueDateHlc: hlc } : {}),
+      ...(patch?.status !== undefined ? { statusUpdatedAt: nowIso, statusHlc: hlc } : {})
+    };
     const updated = assignmentsRef.current.map(a =>
-      String(a.id) === String(id) ? { ...a, ...patch, updatedAt: nowIso } : a
+      String(a.id) === String(id) ? { ...a, ...patch, ...fieldMeta, updatedAt: nowIso, updatedHlc: hlc } : a
     );
     saveAssignments(updated, email);
     setAssignments(updated);
@@ -636,9 +695,11 @@ export const ClassroomProvider = ({ children }) => {
     const email = getActiveEmail();
     const prev = scheduleRef.current;
     const isEdit = prev.some(s => s.id === entry.id);
+    const nowIso = new Date().toISOString();
+    const hlc = nextHlc();
     const updated = isEdit
-      ? prev.map(s => s.id === entry.id ? { ...entry, updatedAt: new Date().toISOString() } : s)
-      : [...prev, { ...entry, id: entry.id || `sched-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, updatedAt: new Date().toISOString() }];
+      ? prev.map(s => s.id === entry.id ? { ...entry, updatedAt: nowIso, updatedHlc: hlc } : s)
+      : [...prev, { ...entry, id: entry.id || `sched-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, updatedAt: nowIso, updatedHlc: hlc }];
     saveSchedule(updated, email);
     setSchedule(updated);
     syncManager.queueSync(accessToken, email);
@@ -654,7 +715,9 @@ export const ClassroomProvider = ({ children }) => {
     if (entry.date || !deletedDateStr) {
       updated = prev.filter(s => s.id !== id);
     } else {
-      updated = prev.map(s => s.id === id ? { ...s, deletedAt: deletedDateStr, updatedAt: new Date().toISOString() } : s);
+      const nowIso = new Date().toISOString();
+      const hlc = nextHlc();
+      updated = prev.map(s => s.id === id ? { ...s, deletedAt: deletedDateStr, updatedAt: nowIso, updatedHlc: hlc } : s);
     }
     saveSchedule(updated, email);
     setSchedule(updated);
@@ -676,8 +739,8 @@ export const ClassroomProvider = ({ children }) => {
     const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
     const saved = saveAcademicData(next, email);
     setAcademicData(saved);
-    if (accessToken && email) {
-      syncManager.queueSync(accessToken, email);
+    if (email) {
+      syncManager.queueSync(getToken() || accessToken, email);
     }
     return saved;
   }, [accessToken]);
@@ -730,6 +793,15 @@ export const ClassroomProvider = ({ children }) => {
         source: 'kmutnb-reg',
         updatedAt: nowIso
       }));
+      const incomingExamIds = new Set(incomingExams.map((ex) => String(ex.id)));
+      if (email) {
+        currentManual.forEach((ex) => {
+          const isOldReg = ex.source === 'kmutnb-reg' || String(ex.id || '').startsWith('reg-exam-');
+          if (isOldReg && ex.id && !incomingExamIds.has(String(ex.id))) {
+            recordDeletedId('manualExams', ex.id, email);
+          }
+        });
+      }
       examRepository.saveToCache(email, currentExams, [...preservedManual, ...incomingExams], currentUnlisted);
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new CustomEvent('classroom_hub_exams_updated', { detail: { email } }));
@@ -765,9 +837,9 @@ export const ClassroomProvider = ({ children }) => {
     }
 
     const activeToken = getToken() || accessToken;
-    if (activeToken && email) {
+    if (email) {
       syncManager.queueSync(activeToken, email);
-      if (calendarNeedsSync) {
+      if (activeToken && calendarNeedsSync) {
         calendarSyncManager.queueSync(activeToken, email);
       }
     }
