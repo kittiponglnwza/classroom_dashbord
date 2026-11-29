@@ -95,10 +95,11 @@ export const ClassroomUIProvider = ({ children }) => {
 
   const handleToggleCourseVisibility = useCallback((courseId) => {
     const email = profile?.email || getActiveEmail();
+    const targetId = String(courseId);
     const current = hiddenCourseIdsRef.current;
-    const isUnhiding = current.includes(courseId);
+    const isUnhiding = current.some(id => String(id) === targetId);
     const updated = isUnhiding
-      ? current.filter(id => id !== courseId)
+      ? current.filter(id => String(id) !== targetId)
       : [...current, courseId];
     hiddenCourseIdsRef.current = updated;
     setHiddenCourseIds(updated);
@@ -150,33 +151,65 @@ export const ClassroomUIProvider = ({ children }) => {
     return pinnedItemIds.includes(String(itemId));
   }, [pinnedItemIds]);
 
-  const courseNameMap = useMemo(() => new Map(courses.map(c => [c.name, c])), [courses]);
+  const hiddenCourseIdSet = useMemo(
+    () => new Set((hiddenCourseIds || []).map((id) => String(id))),
+    [hiddenCourseIds]
+  );
 
-  const visibleCourses = useMemo(() => 
-    courses.filter(c => !hiddenCourseIds.includes(c.id)),
-  [courses, hiddenCourseIds]);
+  const activeCourseIdSet = useMemo(
+    () => new Set((courses || []).map((c) => String(c.id))),
+    [courses]
+  );
 
-  const visibleAssignments = useMemo(() => 
-    assignments.filter(a => {
-      if (a.courseId) {
-        return !hiddenCourseIds.includes(a.courseId);
+  const courseNameMap = useMemo(
+    () => new Map((courses || []).map((c) => [String(c.name || '').trim().toLowerCase(), c])),
+    [courses]
+  );
+
+  const visibleCourses = useMemo(
+    () => (courses || []).filter((c) => !hiddenCourseIdSet.has(String(c.id))),
+    [courses, hiddenCourseIdSet]
+  );
+
+  const isCourseItemVisible = useCallback((item) => {
+    if (!item) return false;
+    const itemCourseId = item.courseId !== undefined && item.courseId !== null && item.courseId !== ''
+      ? String(item.courseId)
+      : '';
+
+    if (itemCourseId && hiddenCourseIdSet.has(itemCourseId)) {
+      return false;
+    }
+
+    const normalizedCourseName = String(item.course || '').trim().toLowerCase();
+    const matchedCourse = normalizedCourseName ? courseNameMap.get(normalizedCourseName) : null;
+    if (matchedCourse && hiddenCourseIdSet.has(String(matchedCourse.id))) {
+      return false;
+    }
+
+    // When active Google Classroom courses are loaded, hide orphan items from archived/unenrolled courses
+    if (activeCourseIdSet.size > 0) {
+      if (itemCourseId && !activeCourseIdSet.has(itemCourseId)) {
+        return false;
       }
-      const courseObj = courseNameMap.get(a.course);
-      if (courseObj && hiddenCourseIds.includes(courseObj.id)) return false;
-      return true;
-    }),
-  [assignments, courseNameMap, hiddenCourseIds]);
-
-  const visibleResources = useMemo(() => 
-    resources.filter(r => {
-      if (r.courseId) {
-        return !hiddenCourseIds.includes(r.courseId);
+      const isManualTask = String(item.id || '').startsWith('assign-') && !item.parentResourceId;
+      if (!itemCourseId && !isManualTask && normalizedCourseName && !matchedCourse) {
+        return false;
       }
-      const courseObj = courseNameMap.get(r.course);
-      if (courseObj && hiddenCourseIds.includes(courseObj.id)) return false;
-      return true;
-    }),
-  [resources, courseNameMap, hiddenCourseIds]);
+    }
+
+    return true;
+  }, [hiddenCourseIdSet, activeCourseIdSet, courseNameMap]);
+
+  const visibleAssignments = useMemo(
+    () => (assignments || []).filter(isCourseItemVisible),
+    [assignments, isCourseItemVisible]
+  );
+
+  const visibleResources = useMemo(
+    () => (resources || []).filter(isCourseItemVisible),
+    [resources, isCourseItemVisible]
+  );
 
   const value = useMemo(() => ({
     hiddenCourseIds,
