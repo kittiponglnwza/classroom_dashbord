@@ -9,6 +9,7 @@ export default function AttachmentRow({
   sourceTitle = '',
   sourceKind = 'resource',
   assignmentId = '',
+  resourceId = '',
   lang = 'th',
   testIdPrefix = 'attachment',
   index = 0,
@@ -38,6 +39,7 @@ export default function AttachmentRow({
         detail: {
           prompt,
           assignmentId: assignmentId ? String(assignmentId) : '',
+          resourceId: resourceId ? String(resourceId) : '',
           courseId: courseId ? String(courseId) : '',
           course,
           driveFile: {
@@ -46,6 +48,7 @@ export default function AttachmentRow({
             driveFileId: resolvedDriveId || '',
             course,
             courseId: courseId ? String(courseId) : '',
+            resourceId: resourceId ? String(resourceId) : '',
             sourceTitle,
           },
         },

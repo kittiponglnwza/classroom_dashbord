@@ -193,7 +193,7 @@ export default function Home() {
                   return (
                     <Link
                       key={ann.id}
-                      to={`/courses?selected=${encodeURIComponent(ann.course)}&tab=resources&highlight=${encodeURIComponent(ann.id)}`}
+                      to={`/resources/${encodeURIComponent(ann.id)}`}
                       state={{ from: '/' }}
                       className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)] transition-colors group flex flex-col justify-between h-full"
                     >

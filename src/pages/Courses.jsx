@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
-import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import AssignmentCard from '../components/AssignmentCard';
 import AttachmentRow from '../components/AttachmentRow';
 import CourseNotesTab from '../components/CourseNotesTab';
@@ -27,6 +27,8 @@ import { useClassroomUI } from '../contexts/ClassroomUIContext';
 function ResourceCard({
   resource,
   assignments = [],
+  courseNotes = [],
+  fromUrl = '/courses',
   onTrackAsAssignment,
   onUntrackAssignment,
   isPinned = false,
@@ -40,6 +42,18 @@ function ResourceCard({
   const safeGoogleLink = sanitizeExternalUrl(googleLink);
   const [isExpanded, setIsExpanded] = useState(isHighlighted);
   const [isListExpanded, setIsListExpanded] = useState(isHighlighted);
+
+  const resourceDetailUrl = `/resources/${encodeURIComponent(id)}`;
+  const resourceNavState = { from: fromUrl, fromCourse: resource.course || '' };
+
+  const linkedNoteCount = courseNotes.filter((n) => {
+    if (!n) return false;
+    if (n.sourceResourceId && String(n.sourceResourceId) === String(id)) return true;
+    if (n.sourceTitle && title && String(n.sourceTitle).trim().toLowerCase() === String(title).trim().toLowerCase()) {
+      return true;
+    }
+    return false;
+  }).length;
 
   const formattedDate = new Date(creationTime).toLocaleDateString(lang === 'en' ? 'en-US' : 'th-TH', {
     day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -67,11 +81,11 @@ function ResourceCard({
   if (viewMode === 'list' && !isListExpanded) {
     return (
       <div className="group bg-[var(--surface)] hover:bg-[var(--surface-elevated)] border border-[var(--border)] rounded-xl px-4 py-2.5 flex items-center justify-between gap-2.5 transition-colors">
-        <button
-          type="button"
-          onClick={() => setIsListExpanded(true)}
-          aria-expanded={false}
-          className="flex-1 min-w-0 flex items-center justify-between gap-3 py-0.5 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+        <Link
+          to={resourceDetailUrl}
+          state={resourceNavState}
+          data-testid={`resource-open-link-${id}`}
+          className="flex-1 min-w-0 flex items-center justify-between gap-3 py-0.5 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--app-bg)] border border-[var(--border)]">
@@ -81,11 +95,19 @@ function ResourceCard({
               {title}
             </span>
           </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-[var(--text-muted)] font-mono tabular-nums shrink-0">
-            <Calendar aria-hidden="true" size={13} strokeWidth={1.5} />
-            <span className="text-xs">{formattedDate}</span>
+          <div className="hidden sm:flex items-center gap-3 text-[var(--text-muted)] font-mono tabular-nums shrink-0">
+            {linkedNoteCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-[var(--primary-bright)]">
+                <FileText aria-hidden="true" size={12} strokeWidth={1.5} />
+                <span>{linkedNoteCount}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 text-xs">
+              <Calendar aria-hidden="true" size={13} strokeWidth={1.5} />
+              <span>{formattedDate}</span>
+            </span>
           </div>
-        </button>
+        </Link>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {onTogglePin && (
@@ -177,7 +199,16 @@ function ResourceCard({
           </div>
         </div>
 
-        <h3 className="text-[var(--text-heading)] font-medium text-sm leading-snug">{title}</h3>
+        <Link
+          to={resourceDetailUrl}
+          state={resourceNavState}
+          data-testid={`resource-title-link-${id}`}
+          className="block group/title rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+        >
+          <h3 className="text-[var(--text-heading)] group-hover/title:text-[var(--primary-bright)] font-medium text-sm leading-snug transition-colors">
+            {title}
+          </h3>
+        </Link>
 
         {description && description !== title && (
           <div className="space-y-1">
@@ -210,6 +241,7 @@ function ResourceCard({
                   attachment={att}
                   course={resource.course || ''}
                   courseId={resource.courseId || ''}
+                  resourceId={id}
                   sourceTitle={title}
                   sourceKind="resource"
                   lang={lang}
@@ -250,17 +282,37 @@ function ResourceCard({
           </button>
         )}
 
-        {safeGoogleLink && (
-          <a
-            href={safeGoogleLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1 shrink-0"
+        <div className="flex items-center gap-3 shrink-0">
+          <Link
+            to={resourceDetailUrl}
+            state={resourceNavState}
+            data-testid={`resource-open-btn-${id}`}
+            className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--primary-bright)] inline-flex items-center gap-1 transition-colors"
           >
-            <span>{t('viewOnClassroom', lang)}</span>
-            <ExternalLink size={12} strokeWidth={1.5} />
-          </a>
-        )}
+            <span>
+              {linkedNoteCount > 0
+                ? lang === 'en'
+                  ? `Notes (${linkedNoteCount})`
+                  : `โน้ต (${linkedNoteCount})`
+                : lang === 'en'
+                  ? 'Open'
+                  : 'เปิดดู'}
+            </span>
+            <ChevronRight size={13} strokeWidth={1.5} />
+          </Link>
+
+          {safeGoogleLink && (
+            <a
+              href={safeGoogleLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1 shrink-0"
+            >
+              <span>{t('viewOnClassroom', lang)}</span>
+              <ExternalLink size={12} strokeWidth={1.5} />
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -944,6 +996,8 @@ export default function Courses() {
                                   key={resource.id}
                                   resource={resource}
                                   assignments={assignments}
+                                  courseNotes={selectedCourseNotes}
+                                  fromUrl={`${location.pathname}${location.search}`}
                                   onTrackAsAssignment={handleTrackAsAssignment}
                                   onUntrackAssignment={handleUntrackAssignment}
                                   isPinned={isItemPinned(resource.id)}

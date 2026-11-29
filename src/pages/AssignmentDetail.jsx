@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef, useId } from 'react';
+import { useState, useId } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
-  ArrowLeft, Calendar, Paperclip, FileText, Clock,
-  Award, BookOpen, ExternalLink, Check, Trash2, Edit2, X
+  ArrowLeft, Calendar, Paperclip, Clock,
+  Award, BookOpen, ExternalLink, Trash2, Edit2, X
 } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { getCourseBadgeColor } from '../utils/colors';
@@ -13,6 +13,7 @@ import { useClassroom } from '../contexts/ClassroomContext';
 import { useClassroomUI } from '../contexts/ClassroomUIContext';
 import PageHeader from '../components/PageHeader';
 import AttachmentRow from '../components/AttachmentRow';
+import StudyNotesPanel from '../components/StudyNotesPanel';
 
 function formatDueDateDisplay(dueDate, lang) {
   if (!dueDate) return null;
@@ -45,8 +46,9 @@ function toDatetimeLocalValue(dueDate) {
 export default function AssignmentDetail() {
   const { lang } = useSettings();
   const {
-    assignments, handleStatusChange, handleNotesChange,
-    handleDueDateChange, handleUpdateAssignment, handleDeleteAssignment
+    assignments, courseNotes = [], handleStatusChange, handleNotesChange,
+    handleDueDateChange, handleUpdateAssignment, handleDeleteAssignment,
+    handleAddCourseNote, handleUpdateCourseNote, handleDeleteCourseNote
   } = useClassroom();
   const ui = useClassroomUI();
   const visibleCourses = ui?.visibleCourses || [];
@@ -56,8 +58,7 @@ export default function AssignmentDetail() {
   const location = useLocation();
   const assignment = assignments.find(a => String(a.id) === String(id));
 
-  const [noteContent, setNoteContent] = useState(assignment?.notes || '');
-  const [noteSaved, setNoteSaved] = useState(false);
+  const [prevId, setPrevId] = useState(id);
   const [isEditingDueDate, setIsEditingDueDate] = useState(false);
   const [tempDueDate, setTempDueDate] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -73,44 +74,12 @@ export default function AssignmentDetail() {
   const editPointsId = useId();
   const editDescId = useId();
 
-  const isNotesDirtyRef = useRef(false);
-  const noteContentRef = useRef(noteContent);
-  const noteSaveTimerRef = useRef(null);
-  const lastAssignIdRef = useRef(id);
-
-  useEffect(() => {
-    noteContentRef.current = noteContent;
-  }, [noteContent]);
-
-  // Reset dirty tracking when switching assignment IDs
-  useEffect(() => {
-    if (lastAssignIdRef.current !== id) {
-      lastAssignIdRef.current = id;
-      isNotesDirtyRef.current = false;
-      setConfirmDelete(false);
-      setIsEditingTask(false);
-      setNoteContent(assignment?.notes || '');
-    }
-  }, [id, assignment?.notes]);
-
-  // Only hydrate notes from background sync when the user doesn't have unsaved local edits
-  useEffect(() => {
-    if (assignment && !isNotesDirtyRef.current) {
-      setNoteContent(assignment.notes || '');
-    }
-  }, [assignment?.notes, assignment]);
-
-  // Flush dirty notes and clear timers on unmount / route switch
-  useEffect(() => {
-    const activeId = id;
-    return () => {
-      if (noteSaveTimerRef.current) clearTimeout(noteSaveTimerRef.current);
-      if (isNotesDirtyRef.current && handleNotesChange) {
-        isNotesDirtyRef.current = false;
-        handleNotesChange(activeId, noteContentRef.current);
-      }
-    };
-  }, [id, handleNotesChange]);
+  if (prevId !== id) {
+    setPrevId(id);
+    setConfirmDelete(false);
+    setIsEditingTask(false);
+    setIsEditingDueDate(false);
+  }
 
   const fromPath = location.state?.from || '';
 
@@ -161,16 +130,6 @@ export default function AssignmentDetail() {
   const { title, course, courseCode, dueDate, status, points, attachments, description, courseColor, googleLink } = assignment;
   const safeGoogleLink = sanitizeExternalUrl(googleLink);
   const isCustomTask = String(id).startsWith('assign-');
-
-  const handleNotesBlur = () => {
-    isNotesDirtyRef.current = false;
-    if (noteContent !== (assignment.notes || '')) {
-      handleNotesChange(id, noteContent);
-      setNoteSaved(true);
-      if (noteSaveTimerRef.current) clearTimeout(noteSaveTimerRef.current);
-      noteSaveTimerRef.current = setTimeout(() => setNoteSaved(false), 2000);
-    }
-  };
 
   const getDaysLeft = () => {
     const state = calculateDueState(dueDate, status);
@@ -537,6 +496,7 @@ export default function AssignmentDetail() {
                       key={i}
                       attachment={file}
                       course={course}
+                      courseId={assignment.courseId || ''}
                       sourceTitle={title}
                       sourceKind="assignment"
                       assignmentId={id}
@@ -551,48 +511,22 @@ export default function AssignmentDetail() {
           </div>
         </div>
 
-        <div>
-          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 h-full flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-medium text-[var(--text-heading)] flex items-center gap-2">
-                  <FileText size={15} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-                  <span>{t('workspaceHeader', lang)}</span>
-                </h3>
-                {noteSaved && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
-                    <Check size={13} strokeWidth={1.5} />
-                    {lang === 'en' ? 'Saved' : 'บันทึกแล้ว'}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                {t('workspaceDesc', lang)}
-              </p>
-
-              <div className="pt-1">
-                <textarea
-                  aria-label={t('workspaceHeader', lang)}
-                  value={noteContent}
-                  onChange={(e) => {
-                    isNotesDirtyRef.current = true;
-                    setNoteContent(e.target.value);
-                  }}
-                  onBlur={handleNotesBlur}
-                  rows="16"
-                  placeholder={t('workspacePlaceholder', lang)}
-                  className="w-full bg-[var(--app-bg)] border border-[var(--border)] rounded-xl px-4 py-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] transition-colors font-mono resize-none leading-relaxed"
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-[var(--border)] pt-4 mt-6 text-center">
-              <p className="text-[11px] text-[var(--text-muted)] flex items-center justify-center gap-1.5">
-                <BookOpen size={13} strokeWidth={1.5} />
-                <span>{t('savedLocally', lang)}</span>
-              </p>
-            </div>
-          </div>
+        <div className="min-w-0">
+          <StudyNotesPanel
+            scopeType="assignment"
+            scopeId={id}
+            scopeTitle={title}
+            courseId={assignment.courseId || ''}
+            courseName={course || ''}
+            courseCode={courseCode || ''}
+            courseNotes={courseNotes}
+            onAddNote={handleAddCourseNote}
+            onUpdateNote={handleUpdateCourseNote}
+            onDeleteNote={handleDeleteCourseNote}
+            legacyAssignmentNote={assignment.notes || ''}
+            onLegacyAssignmentNotesChange={handleNotesChange}
+            lang={lang}
+          />
         </div>
       </div>
     </div>

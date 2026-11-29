@@ -11,6 +11,7 @@ const Home = lazy(() => import('./pages/Home'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Courses = lazy(() => import('./pages/Courses'));
 const AssignmentDetail = lazy(() => import('./pages/AssignmentDetail'));
+const ResourceDetail = lazy(() => import('./pages/ResourceDetail'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ExamRoom = lazy(() => import('./pages/ExamRoom'));
 const Schedule = lazy(() => import('./pages/Schedule'));
@@ -244,6 +245,7 @@ function AppContent() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/courses" element={<Courses />} />
             <Route path="/assignments/:id" element={<AssignmentDetail />} />
+            <Route path="/resources/:id" element={<ResourceDetail />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/exam-room" element={<ExamRoom />} />
             <Route path="/schedule" element={<Schedule />} />

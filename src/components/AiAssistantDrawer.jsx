@@ -110,6 +110,7 @@ const saveChatHistory = (email, messages, lastInteractionId) => {
         ? { fetchedFiles: msg.fetchedFiles }
         : {}),
       ...(msg.targetAssignmentId ? { targetAssignmentId: msg.targetAssignmentId } : {}),
+      ...(msg.targetResourceId ? { targetResourceId: msg.targetResourceId } : {}),
       ...(msg.targetCourseId ? { targetCourseId: msg.targetCourseId } : {}),
       ...(msg.targetCourse ? { targetCourse: msg.targetCourse } : {}),
       ...(msg.sourceTitle ? { sourceTitle: msg.sourceTitle } : {}),
@@ -393,6 +394,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     schedule = [],
     assignments = [],
     courses = [],
+    resources = [],
     handleNotesChange,
     handleAddCourseNote,
   } = useClassroom() || {};
@@ -440,6 +442,20 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     const match = String(currentRoute.pathname || '').match(/^\/assignments\/([^/?#]+)/);
     return match ? decodeURIComponent(match[1]) : '';
   }, [currentRoute.pathname]);
+
+  const routeResourceId = useMemo(() => {
+    const match = String(currentRoute.pathname || '').match(/^\/resources\/([^/?#]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }, [currentRoute.pathname]);
+
+  const routeResource = useMemo(() => {
+    if (!routeResourceId) return null;
+    return (
+      visibleResources.find((r) => String(r.id) === String(routeResourceId)) ||
+      resources.find((r) => String(r.id) === String(routeResourceId)) ||
+      null
+    );
+  }, [routeResourceId, visibleResources, resources]);
 
   const routeSelectedCourseName = useMemo(() => {
     if (!String(currentRoute.pathname || '').startsWith('/courses')) return '';
@@ -610,8 +626,8 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
 
   const resolveTargetCourse = useCallback(
     (msg) => {
-      const targetId = msg?.targetCourseId || '';
-      const targetName = msg?.targetCourse || routeSelectedCourseName || '';
+      const targetId = msg?.targetCourseId || routeResource?.courseId || '';
+      const targetName = msg?.targetCourse || routeResource?.course || routeSelectedCourseName || '';
       if (targetId) {
         const byId = allSelectableCourses.find((c) => String(c.id) === String(targetId));
         if (byId) return byId;
@@ -622,7 +638,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       }
       return null;
     },
-    [allSelectableCourses, routeSelectedCourseName]
+    [allSelectableCourses, routeSelectedCourseName, routeResource]
   );
 
   const handleSaveReplyToCourse = useCallback(
@@ -633,9 +649,11 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         .map((line) => line.replace(/^[#*\-\s•]+/, '').replace(/\*\*/g, '').trim())
         .find(Boolean);
       const sourceFile = Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 ? msg.fetchedFiles[0] : '';
+      const linkedResourceId = msg.targetResourceId || routeResourceId || '';
+      const resolvedSourceTitle = msg.sourceTitle || routeResource?.title || '';
       const noteTitle =
         sourceFile ||
-        msg.sourceTitle ||
+        resolvedSourceTitle ||
         (firstLine ? firstLine.slice(0, 64) + (firstLine.length > 64 ? '...' : '') : '') ||
         (lang === 'en' ? 'AI Summary' : 'สรุปจาก AI');
 
@@ -647,6 +665,8 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         content: msg.content,
         source: 'ai',
         sourceFile,
+        ...(linkedResourceId ? { sourceResourceId: String(linkedResourceId) } : {}),
+        ...(resolvedSourceTitle ? { sourceTitle: resolvedSourceTitle } : {}),
       });
 
       setNotePickerMsgId(null);
@@ -661,7 +681,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         'success'
       );
     },
-    [handleAddCourseNote, lang, addToast]
+    [handleAddCourseNote, routeResourceId, routeResource?.title, lang, addToast]
   );
 
   const handleSaveReplyToAssignment = useCallback(
@@ -673,6 +693,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         hour: '2-digit',
         minute: '2-digit',
       });
+      const sourceFile = Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 ? msg.fetchedFiles[0] : '';
       const sourceTag =
         Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0
           ? ` (${msg.fetchedFiles.join(', ')})`
@@ -685,6 +706,22 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       const merged = existing ? `${existing}\n\n${header}\n${msg.content}` : `${header}\n${msg.content}`;
 
       handleNotesChange(targetAssignment.id, merged);
+
+      // Also mirror as a linked AI Summary in Course Notes so it stays synced across the course tab & StudyNotesPanel
+      if (handleAddCourseNote && targetAssignment.course) {
+        handleAddCourseNote({
+          courseId: targetAssignment.courseId || '',
+          course: targetAssignment.course,
+          courseCode: targetAssignment.courseCode || '',
+          title: sourceFile || targetAssignment.title || (lang === 'en' ? 'AI Summary' : 'สรุปจาก AI'),
+          content: msg.content,
+          source: 'ai',
+          sourceFile,
+          sourceAssignmentId: String(targetAssignment.id),
+          sourceTitle: targetAssignment.title || '',
+        });
+      }
+
       setNotePickerMsgId(null);
       setSavedNoteMsgId(msg.id);
       if (saveNoteTimerRef.current) clearTimeout(saveNoteTimerRef.current);
@@ -697,7 +734,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         'success'
       );
     },
-    [handleNotesChange, lang, addToast]
+    [handleNotesChange, handleAddCourseNote, lang, addToast]
   );
 
   const handleTriggerSaveNote = useCallback(
@@ -836,9 +873,10 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       const filesToSend = isOverride ? [] : pendingFiles;
       const driveFilesToSend = Array.isArray(overrideDriveFiles) ? overrideDriveFiles : [];
       const targetAssignmentId = meta?.assignmentId || routeAssignmentId || '';
-      const targetCourseId = meta?.courseId || driveFilesToSend[0]?.courseId || '';
-      const targetCourse = meta?.course || driveFilesToSend[0]?.course || routeSelectedCourseName || '';
-      const sourceTitle = meta?.sourceTitle || driveFilesToSend[0]?.sourceTitle || '';
+      const targetResourceId = meta?.resourceId || driveFilesToSend[0]?.resourceId || routeResourceId || '';
+      const targetCourseId = meta?.courseId || driveFilesToSend[0]?.courseId || routeResource?.courseId || '';
+      const targetCourse = meta?.course || driveFilesToSend[0]?.course || routeResource?.course || routeSelectedCourseName || '';
+      const sourceTitle = meta?.sourceTitle || driveFilesToSend[0]?.sourceTitle || routeResource?.title || '';
 
       if ((!textToSend && filesToSend.length === 0 && driveFilesToSend.length === 0) || isLoading) return;
 
@@ -932,6 +970,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           content: result.data.reply,
           fetchedFiles: result.data.fetchedRemoteFiles || [],
           ...(targetAssignmentId ? { targetAssignmentId } : {}),
+          ...(targetResourceId ? { targetResourceId } : {}),
           ...(targetCourseId ? { targetCourseId } : {}),
           ...(targetCourse ? { targetCourse } : {}),
           ...(sourceTitle ? { sourceTitle } : {}),
@@ -954,6 +993,8 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       profile,
       lastInteractionId,
       routeAssignmentId,
+      routeResourceId,
+      routeResource,
       routeSelectedCourseName,
     ]
   );
@@ -977,6 +1018,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         setIsMinimized(false);
         handleSend(reqPrompt, reqDriveFiles, {
           assignmentId: detail.assignmentId || '',
+          resourceId: detail.resourceId || reqDriveFiles[0]?.resourceId || '',
           courseId: detail.courseId || reqDriveFiles[0]?.courseId || '',
           course: detail.course || reqDriveFiles[0]?.course || '',
           sourceTitle: reqDriveFiles[0]?.sourceTitle || '',
