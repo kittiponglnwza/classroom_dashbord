@@ -559,7 +559,7 @@ class SyncManager {
             const remoteTime = new Date(remoteParsed.timestamp || 0).getTime();
             merged[fullKey] = remoteTime > localTime ? remoteStr : localStr;
           }
-        } else if (isAlertSettings || isProfile) {
+        } else if (isAlertSettings) {
           const localParsed = JSON.parse(localStr);
           const remoteParsed = JSON.parse(remoteStr);
           const localData = localParsed.data && typeof localParsed.data === 'object' ? localParsed.data : {};
@@ -570,6 +570,38 @@ class SyncManager {
             localParsed.timestamp || '',
             remoteParsed.timestamp || ''
           );
+          merged[fullKey] = resolveCollectionResult(localStr, remoteStr, localParsed, remoteParsed, mergedObj);
+        } else if (isProfile) {
+          const localParsed = JSON.parse(localStr);
+          const remoteParsed = JSON.parse(remoteStr);
+          const localData = localParsed.data && typeof localParsed.data === 'object' ? localParsed.data : {};
+          const remoteData = remoteParsed.data && typeof remoteParsed.data === 'object' ? remoteParsed.data : {};
+          let mergedObj;
+          if (remoteData.isCustomized && !localData.isCustomized) {
+            // Preserve user's saved custom profile from Drive over freshly-fetched Google OAuth defaults on re-login
+            mergedObj = {
+              ...localData,
+              ...remoteData,
+              email: localData.email || remoteData.email || '',
+              avatarUrl: localData.avatarUrl || remoteData.avatarUrl || '',
+              isCustomized: true
+            };
+          } else if (localData.isCustomized && !remoteData.isCustomized) {
+            mergedObj = {
+              ...remoteData,
+              ...localData,
+              email: localData.email || remoteData.email || '',
+              avatarUrl: localData.avatarUrl || remoteData.avatarUrl || '',
+              isCustomized: true
+            };
+          } else {
+            mergedObj = this.mergeFieldHlcObject(
+              localData,
+              remoteData,
+              localParsed.timestamp || '',
+              remoteParsed.timestamp || ''
+            );
+          }
           merged[fullKey] = resolveCollectionResult(localStr, remoteStr, localParsed, remoteParsed, mergedObj);
         } else if (isAssignments) {
           const localParsed = JSON.parse(localStr);

@@ -177,11 +177,16 @@ export const AuthProvider = ({ children }) => {
     }
   }, [clearSessionState]);
 
-  // Explicit user logout: revoke OAuth token with Google, forget the account on this device,
-  // and scrub all user-scoped local caches (restored via Drive appDataFolder on next login).
+  // Explicit user logout: flush any pending profile/settings sync first, revoke OAuth token with Google,
+  // forget the account on this device, and scrub all user-scoped local caches.
   const handleForceLogout = useCallback(() => {
     const previousEmail = getActiveEmail();
     const tokenToRevoke = accessToken || getToken();
+    try {
+      syncManager.flush({ keepalive: true });
+    } catch {
+      // Ignore best-effort flush errors on logout
+    }
     if (tokenToRevoke && typeof window !== 'undefined' && typeof window.google?.accounts?.oauth2?.revoke === 'function') {
       try {
         window.google.accounts.oauth2.revoke(tokenToRevoke, () => {
@@ -226,8 +231,27 @@ export const AuthProvider = ({ children }) => {
         setRememberedAccount(null);
       }
     };
+    const refreshProfileFromStorage = (e) => {
+      const activeEmail = (getActiveEmail() || e?.detail?.email || '').toLowerCase().trim();
+      if (!activeEmail) return;
+      const latest = hydrateProfileStudentId(getProfile(activeEmail), activeEmail);
+      setProfile((prev) => (JSON.stringify(prev) === JSON.stringify(latest) ? prev : latest));
+      if (getRememberMe()) {
+        setRememberedAccount(buildRememberedAccount(activeEmail));
+      }
+    };
+    const unsubSync = syncManager.subscribe((state) => {
+      if (state === 'success') {
+        refreshProfileFromStorage();
+      }
+    });
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    window.addEventListener('classroom_hub_remote_applied', refreshProfileFromStorage);
+    return () => {
+      unsubSync();
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('classroom_hub_remote_applied', refreshProfileFromStorage);
+    };
   }, [clearSessionState]);
 
   useEffect(() => {
@@ -380,7 +404,7 @@ export const AuthProvider = ({ children }) => {
     saveProfile(profileToSave, email);
     setProfile(profileToSave);
     setRememberedAccount(getRememberMe() ? buildRememberedAccount(email) : null);
-    syncManager.queueSync(getToken() || accessToken, email);
+    syncManager.queueSync(getToken() || accessToken, email, { debounceMs: 250, reason: 'profile' });
   }, [accessToken]);
 
   const updateProfileFromGoogle = useCallback((userProfile) => {
