@@ -25,11 +25,11 @@ export default function AttachmentRow({
     const prompt =
       lang === 'en'
         ? isAssignment
-          ? `Please read "${attachment.name}" from assignment "${sourceTitle}" and summarize what I need to do.`
-          : `Please read "${attachment.name}" from "${sourceTitle}" and summarize the key points.`
+          ? 'Summarize this assignment and what I need to do.'
+          : 'Summarize the key points from this file.'
         : isAssignment
-          ? `ช่วยอ่านไฟล์ "${attachment.name}" ของงาน "${sourceTitle}" แล้วสรุปโจทย์หรือสิ่งที่ต้องทำให้หน่อย`
-          : `ช่วยอ่านไฟล์ "${attachment.name}" จากเรื่อง "${sourceTitle}" แล้วสรุปเนื้อหาสำคัญให้หน่อย`;
+          ? 'สรุปโจทย์และสิ่งที่ต้องทำจากไฟล์นี้ให้หน่อย'
+          : 'สรุปเนื้อหาสำคัญจากไฟล์นี้ให้หน่อย';
 
     window.dispatchEvent(
       new CustomEvent('classroom_hub_open_assistant', {

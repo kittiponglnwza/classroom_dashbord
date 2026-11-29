@@ -621,9 +621,10 @@ export const collectCandidateRemoteTargets = ({
     }
   }
 
-  // 3. Auto-match Classroom attachments when user mentions filename or assignment/resource title
+  // 3. Auto-match Classroom attachments ONLY when the user did not explicitly select Drive files
+  const hasExplicitDriveFiles = Array.isArray(explicitDriveFiles) && explicitDriveFiles.length > 0;
   const msgLower = String(rawMessage || '').toLowerCase();
-  if (msgLower.length >= 3 && targets.length < maxTargets) {
+  if (!hasExplicitDriveFiles && msgLower.length >= 3 && targets.length < maxTargets) {
     const allItems = [
       ...(Array.isArray(context?.assignments) ? context.assignments : []),
       ...(Array.isArray(context?.resources) ? context.resources : []),

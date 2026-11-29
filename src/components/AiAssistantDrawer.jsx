@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   X,
   Minus,
+  Maximize2,
+  Minimize2,
   Send,
   RotateCcw,
   AlertCircle,
@@ -79,7 +81,7 @@ function AssistantAvatar({ size = 'md', showStatus = false }) {
 }
 
 function renderInlineSegments(text) {
-  const parts = String(text || '').split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
@@ -92,10 +94,17 @@ function renderInlineSegments(text) {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded-md bg-black/30 border border-white/10 font-mono text-[12px] text-[#7CC4FA]"
+          className="px-1.5 py-0.5 rounded-md bg-black/30 border border-white/10 font-mono text-[11.5px] text-[#7CC4FA] break-words [overflow-wrap:anywhere]"
         >
           {part.slice(1, -1)}
         </code>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-[#D6DCE8]">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     return part;
@@ -154,11 +163,11 @@ function FormattedAssistantReply({ content }) {
   flushList();
 
   return (
-    <div className="space-y-2 text-[13.5px] leading-[1.48] text-[#EEF0F5]">
+    <div className="space-y-2 text-[13px] leading-[1.52] text-[#EEF0F5] min-w-0 break-words [overflow-wrap:anywhere]">
       {blocks.map((block) => {
         if (block.type === 'heading') {
           return (
-            <h4 key={block.key} className="text-[13.5px] font-medium text-white pt-0.5">
+            <h4 key={block.key} className="text-[13.5px] font-medium text-white pt-0.5 break-words">
               {renderInlineSegments(block.text)}
             </h4>
           );
@@ -172,12 +181,12 @@ function FormattedAssistantReply({ content }) {
           return (
             <ListTag key={block.key} className={listClass}>
               {block.items.map((item, i) => (
-                <li key={i}>{renderInlineSegments(item)}</li>
+                <li key={i} className="break-words [overflow-wrap:anywhere]">{renderInlineSegments(item)}</li>
               ))}
             </ListTag>
           );
         }
-        return <p key={block.key}>{renderInlineSegments(block.text)}</p>;
+        return <p key={block.key} className="break-words [overflow-wrap:anywhere]">{renderInlineSegments(block.text)}</p>;
       })}
     </div>
   );
@@ -236,6 +245,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   const [needsDriveReconnect, setNeedsDriveReconnect] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [errorBanner, setErrorBanner] = useState('');
   const [lastInteractionId, setLastInteractionId] = useState(null);
 
@@ -655,53 +665,85 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       role="dialog"
       aria-modal="false"
       aria-label={lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
-      className="fixed inset-0 sm:inset-auto sm:bottom-4 sm:right-6 z-50 w-full h-dvh sm:w-[380px] sm:h-[560px] sm:max-h-[calc(100dvh-2rem)] bg-[#12151E] sm:rounded-2xl sm:border sm:border-[var(--border-strong)] sm:shadow-[0_16px_48px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden animate-fade-in"
+      data-expanded={isExpanded ? 'true' : 'false'}
+      className={`fixed z-50 bg-[#12151E] sm:rounded-2xl sm:border sm:border-[var(--border-strong)] sm:shadow-[0_16px_48px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden animate-fade-in transition-[width,height,bottom,right] duration-200 ${
+        isExpanded
+          ? 'inset-0 sm:inset-y-3 sm:right-3 sm:left-auto w-full h-dvh sm:w-[560px] lg:w-[640px] sm:h-[calc(100dvh-1.5rem)]'
+          : 'inset-0 sm:inset-auto sm:bottom-4 sm:right-5 w-full h-dvh sm:w-[400px] sm:h-[580px] sm:max-h-[calc(100dvh-2rem)]'
+      }`}
     >
-      {/* IG DM / Messenger Top Chat Header */}
-      <header className="h-14 px-3 border-b border-white/[0.08] bg-[#161A24] flex items-center justify-between gap-2 shrink-0">
+      {/* Top Chat Header */}
+      <header className="h-12 px-3 border-b border-white/[0.08] bg-[#161A24] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={handleCloseDrawer}
             aria-label={lang === 'en' ? 'Back' : 'ย้อนกลับ'}
-            className="sm:hidden w-9 h-9 -ml-1 rounded-full hover:bg-white/10 flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
+            className="sm:hidden w-8 h-8 -ml-1 rounded-full hover:bg-white/10 flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
           >
             <ChevronLeft size={20} strokeWidth={1.75} />
           </button>
 
-          <AssistantAvatar size="md" showStatus />
+          <AssistantAvatar size="sm" showStatus />
 
           <div className="min-w-0">
-            <h2 className="text-[13.5px] font-medium text-white truncate leading-snug">
+            <h2 className="text-[13px] font-medium text-white truncate leading-tight">
               {lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
             </h2>
-            <p className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] truncate leading-snug">
+            <p className="text-[10.5px] font-mono tabular-nums text-[var(--text-muted)] truncate leading-tight">
               {summaryStatsText}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           {messages.length > 0 && (
             <button
               type="button"
               onClick={handleResetChat}
               title={lang === 'en' ? 'Reset chat' : 'ล้างแชทเริ่มใหม่'}
               aria-label={lang === 'en' ? 'New conversation' : 'เริ่มบทสนทนาใหม่'}
-              className="w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+              className="w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
             >
-              <RotateCcw size={15} strokeWidth={1.75} />
+              <RotateCcw size={14} strokeWidth={1.75} />
             </button>
           )}
+
+          <button
+            type="button"
+            data-testid="assistant-expand-btn"
+            onClick={() => setIsExpanded((prev) => !prev)}
+            title={
+              isExpanded
+                ? lang === 'en'
+                  ? 'Compact view'
+                  : 'ย่อกลับขนาดปกติ'
+                : lang === 'en'
+                  ? 'Expand to side panel'
+                  : 'ขยายเต็มด้านข้าง'
+            }
+            aria-label={
+              isExpanded
+                ? lang === 'en'
+                  ? 'Compact chat window'
+                  : 'ย่อกลับขนาดปกติ'
+                : lang === 'en'
+                  ? 'Expand to side panel'
+                  : 'ขยายเป็นแผงด้านข้าง'
+            }
+            className="hidden sm:flex w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+          >
+            {isExpanded ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+          </button>
 
           <button
             type="button"
             onClick={() => setIsMinimized(true)}
             title={lang === 'en' ? 'Minimize' : 'ย่อหน้าต่างแชท'}
             aria-label={lang === 'en' ? 'Minimize chat' : 'ย่อหน้าต่างแชท'}
-            className="hidden sm:flex w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+            className="hidden sm:flex w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
           >
-            <Minus size={16} strokeWidth={1.75} />
+            <Minus size={15} strokeWidth={1.75} />
           </button>
 
           <button
@@ -709,29 +751,31 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
             onClick={handleCloseDrawer}
             title={lang === 'en' ? 'Close' : 'ปิดแชท'}
             aria-label={lang === 'en' ? 'Close Study Assistant' : 'ปิดผู้ช่วยการเรียน'}
-            className="w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+            className="w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
           >
-            <X size={17} strokeWidth={1.75} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
       </header>
 
-      {/* IG DM / Messenger Thread Stream */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3">
-        {/* IG Direct Profile Intro Header */}
-        <div className="flex flex-col items-center text-center pt-2 pb-3 px-3 space-y-2">
-          <AssistantAvatar size="lg" showStatus />
-          <div className="space-y-0.5">
-            <h3 className="text-[15px] font-medium text-white">
-              {lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
-            </h3>
-            <p className="text-[11.5px] text-[var(--text-muted)]">
-              {lang === 'en'
-                ? 'Classroom Hub · Reads tasks, schedules & attached PDFs/images'
-                : 'Classroom Hub · รู้ข้อมูลงานค้าง และอ่านรูปโจทย์/ไฟล์ PDF ที่ส่งในแชทได้'}
-            </p>
+      {/* Thread Stream */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-3">
+        {/* Intro Header (shown only before first message to maximize reading space) */}
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center text-center pt-2 pb-2 px-3 space-y-2">
+            <AssistantAvatar size="lg" showStatus />
+            <div className="space-y-0.5">
+              <h3 className="text-[15px] font-medium text-white">
+                {lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
+              </h3>
+              <p className="text-[11.5px] text-[var(--text-muted)]">
+                {lang === 'en'
+                  ? 'Classroom Hub · Reads tasks, schedules & attached PDFs/images'
+                  : 'Classroom Hub · รู้ข้อมูลงานค้าง และอ่านรูปโจทย์/ไฟล์ PDF ที่ส่งในแชทได้'}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
         {!isLoggedIn && (
           <div className="mx-1 rounded-2xl bg-[#1D2230] border border-white/[0.08] p-3.5 flex items-center justify-between gap-3">
@@ -795,7 +839,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                     className={`flex flex-col items-end space-y-1 ${isFirstInGroup && idx > 0 ? 'pt-2' : ''}`}
                   >
                     {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
-                      <div className="flex flex-wrap justify-end gap-1.5 max-w-[80%]">
+                      <div className="flex flex-wrap justify-end gap-1.5 max-w-[92%] min-w-0">
                         {msg.attachments.map((att) =>
                           att.isImage && att.previewUrl ? (
                             <img
@@ -807,10 +851,11 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                           ) : (
                             <div
                               key={att.id}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#1D2230] border border-white/15 text-xs text-white"
+                              title={att.name}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#1D2230] border border-white/15 text-[11.5px] text-white max-w-full min-w-0"
                             >
-                              <FileText size={14} strokeWidth={1.75} className="text-[#7CC4FA] shrink-0" />
-                              <span className="truncate max-w-[160px]">{att.name}</span>
+                              <FileText size={13} strokeWidth={1.75} className="text-[#7CC4FA] shrink-0" />
+                              <span className="truncate">{att.name}</span>
                             </div>
                           )
                         )}
@@ -819,14 +864,14 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
 
                     {msg.content && (
                       <div
-                        className={`max-w-[78%] px-3.5 py-2 bg-[#0084FF] text-white text-[13.5px] leading-[1.45] whitespace-pre-wrap break-words ${userRadius}`}
+                        className={`max-w-[88%] px-3 py-1.5 bg-[#0084FF] text-white text-[13px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${userRadius}`}
                       >
                         {msg.content}
                       </div>
                     )}
 
                     {msg.id === lastMessage?.id && !isLoading && (
-                      <span className="text-[10.5px] text-[var(--text-muted)] mt-0.5 pr-1 select-none">
+                      <span className="text-[10px] text-[var(--text-muted)] mt-0.5 pr-1 select-none">
                         {lang === 'en' ? 'Sent' : 'ส่งแล้ว'}
                         {msg.createdAt ? ` · ${formatChatTime(msg.createdAt, lang)}` : ''}
                       </span>
@@ -835,45 +880,31 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                 );
               }
 
-              const assistantRadius =
-                !isFirstInGroup && !isLastInGroup
-                  ? 'rounded-[20px] rounded-tl-[5px] rounded-bl-[5px]'
-                  : !isFirstInGroup && isLastInGroup
-                    ? 'rounded-[20px] rounded-tl-[5px] rounded-bl-[6px]'
-                    : 'rounded-[20px] rounded-bl-[5px]';
-
               return (
                 <div
                   key={msg.id}
-                  className={`flex items-end gap-2 ${isFirstInGroup && idx > 0 ? 'pt-2' : ''}`}
+                  className={`w-full min-w-0 flex flex-col items-start ${isFirstInGroup && idx > 0 ? 'pt-2' : ''}`}
                 >
-                  {isLastInGroup && !isLoading ? (
-                    <AssistantAvatar size="sm" />
-                  ) : (
-                    <div className="w-7 shrink-0" aria-hidden="true" />
-                  )}
-
-                  <div className="max-w-[84%] flex flex-col items-start">
-                    <div
-                      className={`px-3.5 py-2.5 bg-[#222736] border border-white/[0.07] break-words ${assistantRadius}`}
-                    >
-                      {Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 && (
-                        <div className="mb-2 pb-1.5 border-b border-white/[0.08] flex items-center gap-1.5 text-[11px] text-[#7CC4FA]">
-                          <FileText size={12} strokeWidth={1.75} className="shrink-0" />
-                          <span className="truncate">
-                            {lang === 'en' ? 'Read from: ' : 'อ่านจากไฟล์: '}
-                            {msg.fetchedFiles.join(', ')}
-                          </span>
-                        </div>
-                      )}
-                      <FormattedAssistantReply content={msg.content} />
-                    </div>
-                    {isLastInGroup && msg.createdAt && (
-                      <span className="text-[10.5px] text-[var(--text-muted)] mt-1 pl-1 select-none">
-                        {formatChatTime(msg.createdAt, lang)}
-                      </span>
+                  <div className="w-full min-w-0 px-3.5 py-2.5 bg-[#1B202D] border border-white/[0.08] rounded-2xl overflow-hidden">
+                    {Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 && (
+                      <div className="mb-2 pb-1.5 border-b border-white/[0.08] flex items-center gap-1.5 min-w-0 text-[11px] text-[#7CC4FA]">
+                        <FileText size={12} strokeWidth={1.75} className="shrink-0" />
+                        <span
+                          className="truncate min-w-0 flex-1"
+                          title={msg.fetchedFiles.join(', ')}
+                        >
+                          {lang === 'en' ? 'Read from: ' : 'อ่านจากไฟล์: '}
+                          {msg.fetchedFiles.join(', ')}
+                        </span>
+                      </div>
                     )}
+                    <FormattedAssistantReply content={msg.content} />
                   </div>
+                  {isLastInGroup && msg.createdAt && (
+                    <span className="text-[10px] text-[var(--text-muted)] mt-1 pl-1 select-none">
+                      {formatChatTime(msg.createdAt, lang)}
+                    </span>
+                  )}
                 </div>
               );
             })}

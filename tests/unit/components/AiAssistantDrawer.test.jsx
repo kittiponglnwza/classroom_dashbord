@@ -341,5 +341,13 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     const sentBody = JSON.parse(opts.body);
     expect(sentBody.driveFiles).toHaveLength(1);
     expect(sentBody.driveFiles[0].driveFileId).toBe('1GenAiIntroWeek01FileId');
+
+    // Toggle Expand <-> Compact Side Panel mode
+    const dialog = screen.getByRole('dialog', { name: 'Study Assistant' });
+    expect(dialog).toHaveAttribute('data-expanded', 'false');
+    fireEvent.click(screen.getByTestId('assistant-expand-btn'));
+    expect(dialog).toHaveAttribute('data-expanded', 'true');
+    fireEvent.click(screen.getByTestId('assistant-expand-btn'));
+    expect(dialog).toHaveAttribute('data-expanded', 'false');
   });
 });
