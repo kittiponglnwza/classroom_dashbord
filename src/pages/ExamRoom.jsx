@@ -18,6 +18,8 @@ import ExamUnlistedAlert from '../features/exams/ExamUnlistedAlert';
 import RegImportModal from '../components/RegImportModal';
 import PageHeader from '../components/PageHeader';
 import { EXAM_CONFIG } from '../config/exam';
+import { resolveAccountContext } from '../utils/accountMode';
+import { getActiveEmail } from '../utils/storage';
 
 function getTodayLocalIso() {
   const now = new Date();
@@ -30,7 +32,13 @@ export default function ExamRoom() {
   const toast = useContext(ToastContext);
   const isTh = lang === 'th';
 
-  const activeEmail = (profile.email || '').toLowerCase().trim();
+  const activeEmail = (profile.email || getActiveEmail() || '').toLowerCase().trim();
+  const accountCtx = useMemo(
+    () => resolveAccountContext(activeEmail, profile),
+    [activeEmail, profile]
+  );
+  const canUseSciBase = EXAM_CONFIG.seatingLookupEnabled && accountCtx.features.scibaseExamLookup;
+  const canImportReg = accountCtx.features.regImport;
 
   const {
     studentId,
@@ -169,12 +177,18 @@ export default function ExamRoom() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t('examRoom', lang)}
-        description={t('examDesc', lang)}
+        title={accountCtx.features.scibaseExamLookup ? t('examRoom', lang) : (isTh ? 'ตารางสอบ' : 'Exam Schedule')}
+        description={
+          accountCtx.features.scibaseExamLookup
+            ? t('examDesc', lang)
+            : (isTh
+                ? 'จัดการตารางสอบกลางภาคและปลายภาค พร้อมซิงก์ขึ้น Google Calendar'
+                : 'Manage your Midterm & Final exam schedule and sync to Google Calendar')
+        }
         icon={ClipboardCheck}
         actions={
           <>
-            {hasValidStudentId && EXAM_CONFIG.seatingLookupEnabled && (
+            {hasValidStudentId && canUseSciBase && (
               <button
                 type="button"
                 onClick={() => handleSearch()}
@@ -186,14 +200,16 @@ export default function ExamRoom() {
                 <span>{isTh ? 'เช็กที่นั่งสอบ' : 'Check Seating'}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setIsRegImportOpen(true)}
-              className="flex items-center gap-2 bg-[var(--surface)] border border-[var(--border)] px-3 h-9 rounded-lg text-xs text-[var(--text-primary)] hover:bg-[var(--surface-hover)] font-medium transition-colors cursor-pointer"
-            >
-              <Upload size={15} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-              <span>{t('importReg', lang)}</span>
-            </button>
+            {canImportReg && (
+              <button
+                type="button"
+                onClick={() => setIsRegImportOpen(true)}
+                className="flex items-center gap-2 bg-[var(--surface)] border border-[var(--border)] px-3 h-9 rounded-lg text-xs text-[var(--text-primary)] hover:bg-[var(--surface-hover)] font-medium transition-colors cursor-pointer"
+              >
+                <Upload size={15} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
+                <span>{t('importReg', lang)}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={openNewModal}
@@ -206,22 +222,24 @@ export default function ExamRoom() {
         }
       />
 
-      {EXAM_CONFIG.seatingLookupEnabled ? (
-        EXAM_CONFIG.seatingLookupUsesHttp && (
-          <div role="status" className="bg-amber-500/8 border border-amber-500/25 text-amber-200 text-xs px-4 py-3 rounded-xl flex items-start gap-2.5">
-            <AlertCircle size={16} strokeWidth={1.5} className="shrink-0 mt-0.5 text-amber-300" />
-            <p className="leading-relaxed">{t('examLookupWarning', lang)}</p>
+      {accountCtx.features.scibaseExamLookup && (
+        EXAM_CONFIG.seatingLookupEnabled ? (
+          EXAM_CONFIG.seatingLookupUsesHttp && (
+            <div role="status" className="bg-amber-500/8 border border-amber-500/25 text-amber-200 text-xs px-4 py-3 rounded-xl flex items-start gap-2.5">
+              <AlertCircle size={16} strokeWidth={1.5} className="shrink-0 mt-0.5 text-amber-300" />
+              <p className="leading-relaxed">{t('examLookupWarning', lang)}</p>
+            </div>
+          )
+        ) : (
+          <div role="status" className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] text-xs px-4 py-3 rounded-xl flex items-start gap-2.5">
+            <AlertCircle size={16} strokeWidth={1.5} className="shrink-0 mt-0.5 text-[var(--primary-bright)]" />
+            <p className="leading-relaxed">{t('examLookupUnavailable', lang)}</p>
           </div>
         )
-      ) : (
-        <div role="status" className="bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] text-xs px-4 py-3 rounded-xl flex items-start gap-2.5">
-          <AlertCircle size={16} strokeWidth={1.5} className="shrink-0 mt-0.5 text-[var(--primary-bright)]" />
-          <p className="leading-relaxed">{t('examLookupUnavailable', lang)}</p>
-        </div>
       )}
 
       {/* Security Notice & Search Form */}
-      {isSearchVisible && EXAM_CONFIG.seatingLookupEnabled && (
+      {isSearchVisible && canUseSciBase && (
         <div className="space-y-4">
           <ExamSearchForm
             studentId={studentId}
@@ -259,8 +277,8 @@ export default function ExamRoom() {
         </div>
       )}
 
-      {/* Resolved Results (shown after SciBase-first check completes) */}
-      {((studentId.trim() !== '' && searchTriggered) || sortedExams.length > 0 || unlistedInfo) && !loading && (
+      {/* Resolved Results (shown after SciBase-first check completes, or immediately for manual-only accounts) */}
+      {((!canUseSciBase) || (studentId.trim() !== '' && searchTriggered) || sortedExams.length > 0 || unlistedInfo) && !loading && (
         <div className="space-y-4">
           {isOutdatedData && (
             <div className="bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs font-medium px-4 py-3 rounded-xl flex items-start gap-2.5">
@@ -457,14 +475,18 @@ export default function ExamRoom() {
               <ClipboardCheck size={24} strokeWidth={1.5} className="text-[var(--text-muted)] mx-auto mb-3" />
               <h3 className="font-medium text-[var(--text-heading)] text-base mb-1.5">{t('noUpcomingExams', lang)}</h3>
               <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                {lang === 'en'
-                  ? 'There are no upcoming exams found in the database. If you have custom exam schedules, you can add them manually.'
-                  : 'ไม่พบรายชื่อการสอบที่กำลังจะมาถึงในระบบ คุณสามารถเพิ่มวิชาสอบของคุณเองได้โดยใช้ปุ่มเพิ่มวิชาสอบด้านบน'}
+                {canUseSciBase
+                  ? (lang === 'en'
+                      ? 'There are no upcoming exams found in the database. If you have custom exam schedules, you can add them manually.'
+                      : 'ไม่พบรายชื่อการสอบที่กำลังจะมาถึงในระบบ คุณสามารถเพิ่มวิชาสอบของคุณเองได้โดยใช้ปุ่มเพิ่มวิชาสอบด้านบน')
+                  : (lang === 'en'
+                      ? 'No exams added yet. Click "+ Add Exam" above to record your Midterm & Final exam dates and sync them to Google Calendar.'
+                      : 'ยังไม่มีรายการสอบ กดปุ่ม "+ เพิ่มวิชาสอบ" ด้านบนเพื่อบันทึกวันสอบกลางภาค/ปลายภาคและซิงก์ขึ้น Google Calendar')}
               </p>
             </div>
           )}
 
-          <ExamUnlistedAlert unlistedInfo={unlistedInfo} lang={lang} />
+          {canUseSciBase && <ExamUnlistedAlert unlistedInfo={unlistedInfo} lang={lang} />}
         </div>
       )}
 
@@ -479,7 +501,7 @@ export default function ExamRoom() {
         />
       )}
 
-      {isRegImportOpen && (
+      {canImportReg && isRegImportOpen && (
         <RegImportModal
           isOpen={isRegImportOpen}
           defaultFocus="schedule"

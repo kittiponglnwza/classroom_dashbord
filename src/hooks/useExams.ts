@@ -4,6 +4,7 @@ import { syncManager } from '../services/SyncManager';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { getToken } from '../utils/storage';
 import { getMergedExams } from '../utils/examMerger';
+import { isKmutnbEmail } from '../utils/accountMode';
 import { EXAM_CONFIG } from '../config/exam';
 import { Exam, UnlistedExamInfo } from '../types/models';
 
@@ -21,7 +22,8 @@ const resolveStudentId = (activeEmail: string, studentIdHint?: string): string |
 };
 
 export function useExams(activeEmail: string, lang: string, scheduleDeps: unknown[], studentIdHint = '') {
-  const implicitStudentId = resolveStudentId(activeEmail, studentIdHint);
+  const effectiveSeatingLookupEnabled = EXAM_CONFIG.seatingLookupEnabled && isKmutnbEmail(activeEmail);
+  const implicitStudentId = effectiveSeatingLookupEnabled ? resolveStudentId(activeEmail, studentIdHint) : null;
 
   const initialCacheSnapshot = (() => {
     let initialExams: Exam[] = [];
@@ -39,11 +41,16 @@ export function useExams(activeEmail: string, lang: string, scheduleDeps: unknow
         const hasManual = Boolean(data.manualExams && data.manualExams.length > 0);
         initialHasRemote = hasCachedExams || hasUnlisted;
 
-        if (initialHasRemote || (hasManual && (!implicitStudentId || !EXAM_CONFIG.seatingLookupEnabled))) {
+        if (initialHasRemote || !effectiveSeatingLookupEnabled || (hasManual && !implicitStudentId)) {
           initialChecked = true;
         }
-        initialUnlisted = data.unlisted || null;
-        initialExams = getMergedExams(data.exams || [], data.manualExams || []) as Exam[];
+        initialUnlisted = effectiveSeatingLookupEnabled ? (data.unlisted || null) : null;
+        initialExams = getMergedExams(
+          effectiveSeatingLookupEnabled ? (data.exams || []) : [],
+          data.manualExams || []
+        ) as Exam[];
+      } else if (!effectiveSeatingLookupEnabled) {
+        initialChecked = true;
       }
     }
 
@@ -68,7 +75,7 @@ export function useExams(activeEmail: string, lang: string, scheduleDeps: unknow
   const lastScopeKeyRef = useRef(`${activeEmail}::${implicitStudentId || ''}`);
 
   const [isFetching, setIsFetching] = useState(() => {
-    return EXAM_CONFIG.seatingLookupEnabled && !examState.hasCheckedExams && !!implicitStudentId;
+    return effectiveSeatingLookupEnabled && !examState.hasCheckedExams && !!implicitStudentId;
   });
 
   // Reset / resync exam cache on activeEmail or studentId changes and when ClassroomContext finishes a Drive sync
@@ -125,7 +132,7 @@ export function useExams(activeEmail: string, lang: string, scheduleDeps: unknow
 
       if (hasManual) {
         setExamState(prev => {
-          const shouldBeChecked = !implicitStudentId || !EXAM_CONFIG.seatingLookupEnabled
+          const shouldBeChecked = !implicitStudentId || !effectiveSeatingLookupEnabled
             ? true
             : prev.hasCheckedExams;
           if (scopeChanged || JSON.stringify(prev.allExams) !== JSON.stringify(newExams) || prev.hasCheckedExams !== shouldBeChecked) {
@@ -138,13 +145,13 @@ export function useExams(activeEmail: string, lang: string, scheduleDeps: unknow
     }
 
     if (scopeChanged) {
-      setExamState({ allExams: [], hasCheckedExams: false, unlistedInfo: null });
+      setExamState({ allExams: [], hasCheckedExams: !effectiveSeatingLookupEnabled, unlistedInfo: null });
     }
-  }, [activeEmail, implicitStudentId, scheduleDeps, examEventTick]);
+  }, [activeEmail, implicitStudentId, effectiveSeatingLookupEnabled, scheduleDeps, examEventTick]);
 
   useEffect(() => {
     const fetchKey = `${activeEmail}::${implicitStudentId || ''}`;
-    if (EXAM_CONFIG.seatingLookupEnabled && activeEmail && implicitStudentId && !examState.hasCheckedExams && !fetchAttempted.current && completedFetchKeyRef.current !== fetchKey) {
+    if (effectiveSeatingLookupEnabled && activeEmail && implicitStudentId && !examState.hasCheckedExams && !fetchAttempted.current && completedFetchKeyRef.current !== fetchKey) {
       const controller = new AbortController();
       let settled = false;
       fetchAttempted.current = true;
@@ -193,13 +200,13 @@ export function useExams(activeEmail: string, lang: string, scheduleDeps: unknow
         }
       };
     }
-  }, [activeEmail, implicitStudentId, examState.hasCheckedExams, lang]);
+  }, [activeEmail, implicitStudentId, effectiveSeatingLookupEnabled, examState.hasCheckedExams, lang]);
 
   return {
     allExams: examState.allExams,
     hasCheckedExams: examState.hasCheckedExams,
     unlistedInfo: examState.unlistedInfo,
     isFetching,
-    seatingLookupEnabled: EXAM_CONFIG.seatingLookupEnabled
+    seatingLookupEnabled: effectiveSeatingLookupEnabled
   };
 }

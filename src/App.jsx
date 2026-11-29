@@ -2,9 +2,11 @@ import { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import ConsentAwareAnalytics from './components/ConsentAwareAnalytics';
 import Layout from './components/Layout';
-import { Globe, AlertCircle, ArrowLeft } from 'lucide-react';
+import { Globe, AlertCircle, ArrowLeft, GraduationCap } from 'lucide-react';
 import { t } from './utils/i18n';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime } from './config/version';
+import { isKmutnbEmail } from './utils/accountMode';
+import { getActiveEmail } from './utils/storage';
 
 // Lazy loaded pages
 const Home = lazy(() => import('./pages/Home'));
@@ -51,9 +53,36 @@ function NotFoundView({ lang }) {
   );
 }
 
+function AcademicKmutnbOnlyView({ lang }) {
+  return (
+    <div className="min-h-[55vh] flex flex-col items-center justify-center py-16 px-4 text-center space-y-4">
+      <div className="w-12 h-12 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)]">
+        <GraduationCap size={20} strokeWidth={1.5} />
+      </div>
+      <div className="space-y-1 max-w-md">
+        <h1 className="text-xl font-medium text-[var(--text-heading)] tracking-[-0.01em]">
+          {lang === 'th' ? 'ผลการเรียนรองรับเฉพาะบัญชี มจพ.' : 'Academic & GPA is for KMUTNB Accounts'}
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+          {lang === 'th'
+            ? 'หน้านี้ออกแบบมาเพื่อดึงข้อมูลเกรดและหลักสูตรจากระบบ Reg มจพ. สำหรับบัญชีอื่นสามารถจัดการรายวิชา งาน และตารางสอบได้ครบทุกฟีเจอร์หลัก'
+            : 'This page integrates with KMUTNB Reg transcripts and curriculum presets. All core coursework, schedule, notes, and exam features remain available for your account.'}
+        </p>
+      </div>
+      <Link
+        to="/"
+        className="inline-flex items-center gap-2 px-4 h-9 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-medium transition-colors"
+      >
+        <ArrowLeft size={16} strokeWidth={1.5} />
+        <span>{lang === 'th' ? 'กลับหน้าแรก' : 'Back to Home'}</span>
+      </Link>
+    </div>
+  );
+}
+
 function AppContent() {
   const {
-    isLoggedIn, login, initClient, rememberedAccount,
+    isLoggedIn, login, initClient, rememberedAccount, profile,
     rememberMe = true, handleRememberMeChange, authError, isAuthReady = true, isLoggingIn = false
   } = useAuth();
   const { lang, toggleLang } = useSettings();
@@ -103,8 +132,8 @@ function AppContent() {
             </h1>
             <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
               {lang === 'en'
-                ? 'Coursework, timetables, and exam seating for KMUTNB'
-                : 'รวมงานเรียน ตารางสอน และที่นั่งสอบ มจพ.'}
+                ? 'Coursework, timetables, notes, and exam countdown'
+                : 'รวมงานเรียน ตารางสอน โน้ตสรุป และวันสอบในที่เดียว'}
             </p>
           </div>
 
@@ -249,7 +278,14 @@ function AppContent() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/exam-room" element={<ExamRoom />} />
             <Route path="/schedule" element={<Schedule />} />
-            <Route path="/academic" element={<Academic />} />
+            <Route
+              path="/academic"
+              element={
+                isKmutnbEmail(profile?.email || rememberedAccount?.email || getActiveEmail())
+                  ? <Academic />
+                  : <AcademicKmutnbOnlyView lang={lang} />
+              }
+            />
             <Route path="*" element={<NotFoundView lang={lang} />} />
           </Routes>
         </Suspense>

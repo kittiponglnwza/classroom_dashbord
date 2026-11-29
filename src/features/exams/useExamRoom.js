@@ -7,6 +7,7 @@ import { syncManager } from '../../services/SyncManager';
 import { calendarSyncManager } from '../../services/CalendarSyncManager';
 import { getToken, recordDeletedId } from '../../utils/storage';
 import { nextHlc } from '../../utils/hlc';
+import { isKmutnbEmail } from '../../utils/accountMode';
 import { logger } from '../../utils/logger';
 import { EXAM_CONFIG } from '../../config/exam';
 import { t } from '../../utils/i18n';
@@ -43,8 +44,9 @@ const resolveInitialStudentId = (activeEmail = '', profileStudentId = '') => {
 };
 
 export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
+  const effectiveSeatingLookupEnabled = EXAM_CONFIG.seatingLookupEnabled && isKmutnbEmail(activeEmail);
   const scopeKey = `${activeEmail || ''}::${String(profileStudentId || '').replace(/[\s-]/g, '').trim()}`;
-  const ownStudentId = resolveOwnStudentId(activeEmail, profileStudentId);
+  const ownStudentId = effectiveSeatingLookupEnabled ? resolveOwnStudentId(activeEmail, profileStudentId) : '';
   const [prevScopeKey, setPrevScopeKey] = useState(scopeKey);
   const [studentId, setStudentId] = useState(() => resolveInitialStudentId(activeEmail, profileStudentId));
   const [searchedStudentId, setSearchedStudentId] = useState(() => resolveInitialStudentId(activeEmail, profileStudentId));
@@ -79,7 +81,7 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
   const [status, setStatus] = useState(() => {
     if (initialHasSciBaseCache) return 'success';
     const cleanInitId = String(resolveInitialStudentId(activeEmail, profileStudentId) || '').replace(/[\s-]/g, '').trim();
-    return EXAM_CONFIG.seatingLookupEnabled && /^\d{13}$/.test(cleanInitId) ? 'loading' : 'idle';
+    return effectiveSeatingLookupEnabled && /^\d{13}$/.test(cleanInitId) ? 'loading' : 'idle';
   });
   const [error, setError] = useState(null);
 
@@ -113,7 +115,7 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
     setStatus(
       nextHasSciBase
         ? 'success'
-        : (EXAM_CONFIG.seatingLookupEnabled && /^\d{13}$/.test(String(nextStudentId || '').replace(/[\s-]/g, '').trim()) ? 'loading' : 'idle')
+        : (effectiveSeatingLookupEnabled && /^\d{13}$/.test(String(nextStudentId || '').replace(/[\s-]/g, '').trim()) ? 'loading' : 'idle')
     );
     setError(null);
   }
@@ -164,7 +166,7 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
       return;
     }
 
-    if (!EXAM_CONFIG.seatingLookupEnabled) {
+    if (!effectiveSeatingLookupEnabled) {
       setError(t('examLookupUnavailable', lang));
       setStatus('error');
       return;
@@ -239,9 +241,9 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
     }
   }, [studentId, lang, activeEmail, ownStudentId]);
 
-  // Check SciBase before using the KMUTNB Reg fallback only when its transport is enabled.
+  // Check SciBase before using the KMUTNB Reg fallback only when its transport is enabled AND account is KMUTNB.
   useEffect(() => {
-    if (!EXAM_CONFIG.seatingLookupEnabled) return;
+    if (!effectiveSeatingLookupEnabled) return;
 
     const cleanId = String(studentId || '').replace(/[\s-]/g, '').trim();
     if (!/^\d{13}$/.test(cleanId) || sciBaseChecked) return;
@@ -307,7 +309,7 @@ export const useExamRoom = (activeEmail, lang, profileStudentId = '') => {
         abortControllerRef.current = null;
       }
     };
-  }, [studentId, sciBaseChecked, lang, activeEmail, ownStudentId]);
+  }, [studentId, sciBaseChecked, lang, activeEmail, ownStudentId, effectiveSeatingLookupEnabled]);
 
   const handleSaveManualExam = useCallback((examData) => {
     let updatedManual = [...manualExamList];

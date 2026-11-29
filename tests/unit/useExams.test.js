@@ -21,7 +21,7 @@ describe('useExams', () => {
     examRepository.getCachedExams.mockReturnValue({ success: false });
     examRepository.fetchExams.mockReturnValue(new Promise(() => {})); // pending promise
     
-    const { result } = renderHook(() => useExams('6401012345678@email.com', 'th', []));
+    const { result } = renderHook(() => useExams('6401012345678@email.kmutnb.ac.th', 'th', []));
     
     expect(result.current.allExams).toEqual([]);
     expect(result.current.hasCheckedExams).toBe(false);
@@ -34,7 +34,7 @@ describe('useExams', () => {
       data: { exams: [{ id: '1' }], manualExams: [{ id: '2' }], unlisted: null }
     });
     
-    const { result } = renderHook(() => useExams('6401012345678@email.com', 'th', []));
+    const { result } = renderHook(() => useExams('6401012345678@email.kmutnb.ac.th', 'th', []));
     
     expect(result.current.allExams).toEqual([{ id: '1' }, { id: '2' }]);
     expect(result.current.hasCheckedExams).toBe(true);
@@ -49,7 +49,7 @@ describe('useExams', () => {
     });
     getToken.mockReturnValue('mock-token');
 
-    const { result } = renderHook(() => useExams('6401012345678@email.com', 'th', []));
+    const { result } = renderHook(() => useExams('6401012345678@email.kmutnb.ac.th', 'th', []));
 
     // Initially fetching
     expect(result.current.isFetching).toBe(true);
@@ -60,8 +60,8 @@ describe('useExams', () => {
 
     expect(examRepository.fetchExams).toHaveBeenCalledWith('6401012345678', 'th', expect.any(AbortSignal));
     expect(examRepository.saveToCache).toHaveBeenCalled();
-    expect(syncManager.queueSync).toHaveBeenCalledWith('mock-token', '6401012345678@email.com');
-    expect(calendarSyncManager.queueSync).toHaveBeenCalledWith('mock-token', '6401012345678@email.com');
+    expect(syncManager.queueSync).toHaveBeenCalledWith('mock-token', '6401012345678@email.kmutnb.ac.th');
+    expect(calendarSyncManager.queueSync).toHaveBeenCalledWith('mock-token', '6401012345678@email.kmutnb.ac.th');
     
     expect(result.current.allExams).toEqual([{ id: 'new' }]);
     expect(result.current.hasCheckedExams).toBe(true);
@@ -73,7 +73,7 @@ describe('useExams', () => {
     examRepository.getCachedExams.mockReturnValue({ success: false });
     examRepository.fetchExams.mockRejectedValue(new Error('Network error'));
 
-    const { result } = renderHook(() => useExams('6401012345678@email.com', 'th', []));
+    const { result } = renderHook(() => useExams('6401012345678@email.kmutnb.ac.th', 'th', []));
 
     await waitFor(() => {
       expect(result.current.isFetching).toBe(false);
@@ -87,7 +87,7 @@ describe('useExams', () => {
     examRepository.getCachedExams.mockReturnValue({ success: false });
     examRepository.fetchExams.mockReturnValue(new Promise(() => {})); // pending promise
     
-    const { rerender } = renderHook(() => useExams('6401012345678@email.com', 'th', []));
+    const { rerender } = renderHook(() => useExams('6401012345678@email.kmutnb.ac.th', 'th', []));
     
     // Rerender to simulate multiple mounting or state updates during fetch
     rerender();

@@ -6,6 +6,8 @@ import { getCourseDotClass } from '../utils/colors';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useClassroomUI } from '../contexts/ClassroomUIContext';
+import { resolveAccountContext } from '../utils/accountMode';
+import { getActiveEmail } from '../utils/storage';
 
 export default function Sidebar({ onLinkClick = null }) {
   const isMobileDrawer = Boolean(onLinkClick);
@@ -50,13 +52,20 @@ export default function Sidebar({ onLinkClick = null }) {
   };
 
   const totalActive = visibleAssignments.filter(a => a.status !== 'done' && a.status !== 'read').length;
+  const accountCtx = resolveAccountContext(profile?.email || getActiveEmail(), profile);
+  const langKey = lang === 'th' ? 'th' : 'en';
+  const examNavLabel = accountCtx.features.scibaseExamLookup
+    ? t('examRoom', lang)
+    : (lang === 'th' ? 'ตารางสอบ' : 'Exam Schedule');
 
   const navItems = [
     { name: 'Home', key: 'home', path: '/', icon: Home, count: null, end: true },
     { name: 'Assignments', key: 'assignmentsNav', path: '/dashboard', icon: ClipboardList, count: totalActive },
     { name: 'Schedule', key: 'schedule', path: '/schedule', icon: CalendarDays, count: null },
     { name: 'Courses', key: 'courses', path: '/courses', icon: BookOpen, count: null, end: true },
-    { name: 'Academic', key: 'academic', path: '/academic', icon: GraduationCap, count: null },
+    ...(accountCtx.features.academicGpa
+      ? [{ name: 'Academic', key: 'academic', path: '/academic', icon: GraduationCap, count: null }]
+      : []),
   ];
 
   const activeNavClass =
@@ -85,7 +94,7 @@ export default function Sidebar({ onLinkClick = null }) {
                 Classroom Hub
               </span>
               <span className="text-[11px] text-[var(--text-muted)] truncate max-w-full">
-                {lang === 'en' ? 'KMUTNB Workspace' : 'ระบบจัดการการเรียน มจพ.'}
+                {accountCtx.workspaceLabel[langKey]}
               </span>
             </div>
           </Link>
@@ -191,8 +200,8 @@ export default function Sidebar({ onLinkClick = null }) {
       <div className="px-3 py-2 border-t border-[var(--border)] shrink-0">
         <NavLink
           to="/exam-room"
-          title={isCollapsed ? t('examRoom', lang) : undefined}
-          aria-label={isCollapsed ? t('examRoom', lang) : undefined}
+          title={isCollapsed ? examNavLabel : undefined}
+          aria-label={isCollapsed ? examNavLabel : undefined}
           onClick={onLinkClick}
           className={({ isActive }) =>
             `flex items-center ${isMobileDrawer ? 'min-h-11' : 'h-9'} ${isCollapsed ? 'justify-center px-2' : 'gap-3 px-3'} rounded-lg text-sm font-normal transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
@@ -210,7 +219,7 @@ export default function Sidebar({ onLinkClick = null }) {
                   className={isActive ? 'text-[var(--primary-bright)]' : 'text-[var(--text-muted)]'}
                 />
               </span>
-              {!isCollapsed && <span className="truncate">{t('examRoom', lang)}</span>}
+              {!isCollapsed && <span className="truncate">{examNavLabel}</span>}
             </>
           )}
         </NavLink>

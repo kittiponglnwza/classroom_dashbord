@@ -178,8 +178,17 @@ export default function NextExamWidget({ allExams, unlistedInfo, hasCheckedExams
           <span>{t('upcomingExamHeader', lang)}</span>
         </h3>
       </div>
-      <div className="py-2 text-center">
+      <div className="py-2 text-center space-y-2">
         <p className="text-xs text-[var(--text-secondary)]">{t('noUpcomingExams', lang)}</p>
+        {!seatingLookupEnabled && (
+          <Link
+            to="/exam-room"
+            className="inline-flex items-center gap-1.5 text-xs text-[var(--primary-bright)] hover:underline font-medium"
+          >
+            <span>{lang === 'en' ? 'Add exams manually' : 'เพิ่มตารางสอบเอง'}</span>
+            <ArrowRight size={13} strokeWidth={1.5} />
+          </Link>
+        )}
       </div>
     </div>
   );

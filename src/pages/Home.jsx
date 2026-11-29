@@ -15,6 +15,8 @@ import { useExams } from '../hooks/useExams';
 import { useTodayClasses } from '../hooks/useTodayClasses';
 import { parseLocalDateInput } from '../utils/dateUtils';
 import { getCookieConsent } from '../utils/cookieConsent';
+import { resolveAccountContext } from '../utils/accountMode';
+import { getActiveEmail } from '../utils/storage';
 import NextExamWidget from '../components/NextExamWidget';
 
 export default function Home() {
@@ -22,6 +24,10 @@ export default function Home() {
   const { lang } = useSettings();
   const { handleStatusChange, schedule } = useClassroom();
   const { visibleAssignments, visibleResources } = useClassroomUI();
+  const accountCtx = useMemo(
+    () => resolveAccountContext(profile?.email || getActiveEmail(), profile),
+    [profile]
+  );
 
   const [showWelcome, setShowWelcome] = useState(() => {
     return localStorage.getItem('hide_welcome_banner') !== 'true';
@@ -310,16 +316,24 @@ export default function Home() {
                         {lang === 'en' ? 'No timetable imported yet' : 'ยังไม่มีตารางเรียนในระบบ'}
                       </p>
                       <p className="text-[11px] text-[var(--text-muted)]">
-                        {lang === 'en'
-                          ? 'Copy-paste from KMUTNB Reg in 10 seconds or add classes'
-                          : 'คัดลอกวางจากเว็บ Reg มจพ. ใน 10 วินาที หรือเพิ่มคาบเรียนเอง'}
+                        {accountCtx.features.regImport
+                          ? (lang === 'en'
+                              ? 'Copy-paste from KMUTNB Reg in 10 seconds or add classes'
+                              : 'คัดลอกวางจากเว็บ Reg มจพ. ใน 10 วินาที หรือเพิ่มคาบเรียนเอง')
+                          : (lang === 'en'
+                              ? 'Add your weekly classes in Schedule to see them here'
+                              : 'เพิ่มตารางเรียนรายสัปดาห์ของคุณในหน้าตารางเรียน')}
                       </p>
                     </div>
                     <Link
                       to="/schedule"
                       className="inline-flex items-center gap-1.5 text-xs font-medium px-3 h-8 rounded-lg bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] text-[var(--primary-bright)] border border-[var(--border)] transition-colors"
                     >
-                      <span>{lang === 'en' ? 'Go to Schedule & Import Reg' : 'ไปตารางเรียน / นำเข้า Reg'}</span>
+                      <span>
+                        {accountCtx.features.regImport
+                          ? (lang === 'en' ? 'Go to Schedule & Import Reg' : 'ไปตารางเรียน / นำเข้า Reg')
+                          : (lang === 'en' ? 'Go to Schedule' : 'ไปหน้าตารางเรียน')}
+                      </span>
                       <ArrowRight size={13} strokeWidth={1.5} />
                     </Link>
                   </>

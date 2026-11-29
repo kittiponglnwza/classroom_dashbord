@@ -18,6 +18,7 @@ import { NotificationService } from '../services/NotificationService';
 import { examRepository } from '../repositories/examRepository';
 import { parseKmutnbRegInput } from '../services/parsers/kmutnbRegParser';
 import { hashStudentIdForBridge } from '../utils/kmutnbStudentId';
+import { isKmutnbEmail } from '../utils/accountMode';
 import { getCookieConsent } from '../utils/cookieConsent';
 import { nextHlc } from '../utils/hlc';
 import { useAuth } from './AuthContext';
@@ -240,6 +241,7 @@ export const ClassroomProvider = ({ children }) => {
       const getLatestToken = () => getToken() || tokenToUse;
 
       const triggerExamFetch = (emailForExam) => {
+        if (!isKmutnbEmail(emailForExam)) return;
         const storedProfile = getProfile(emailForExam);
         const cleanProfileId = String(storedProfile?.studentId || '').replace(/[\s-]/g, '');
         const implicitStudentId = /^\d{13}$/.test(cleanProfileId)
@@ -884,6 +886,7 @@ export const ClassroomProvider = ({ children }) => {
       if (msg.type === 'REG_SNAPSHOT_DATA') {
         if (!isLoggedIn || !hasWorkspaceSession) return;
         const activeEmail = getActiveEmail();
+        if (!isKmutnbEmail(activeEmail)) return;
         const storedProfile = activeEmail ? getProfile(activeEmail) : null;
         const cleanProfileId = String(storedProfile?.studentId || '').replace(/[\s-]/g, '').trim();
         const activeStudentId = /^\d{13}$/.test(cleanProfileId)

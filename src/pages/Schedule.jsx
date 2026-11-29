@@ -14,7 +14,8 @@ import { ToastContext } from '../contexts/ToastContext';
 import { useExams } from '../hooks/useExams';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
-import { getToken } from '../utils/storage';
+import { getToken, getActiveEmail } from '../utils/storage';
+import { resolveAccountContext } from '../utils/accountMode';
 import { parseExamDate } from '../utils/examDate';
 import { parseLocalDateInput } from '../utils/dateUtils';
 import {
@@ -1247,6 +1248,10 @@ export default function Schedule() {
   const location = useLocation();
 
   const isTh = lang === 'th';
+  const accountCtx = useMemo(
+    () => resolveAccountContext(profile?.email || getActiveEmail(), profile),
+    [profile]
+  );
   const todayKey = getTodayKey();
   const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
   const defaultViewType = isCompactViewport ? 'daily' : 'weekly';
@@ -1608,14 +1613,16 @@ export default function Schedule() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsRegImportOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] border border-[var(--border)] text-xs font-medium px-3 py-2.5 rounded-xl transition-colors cursor-pointer"
-            >
-              <Upload size={13} className="text-[var(--primary-bright)]" />
-              <span>{t('importReg', lang)}</span>
-            </button>
+            {accountCtx.features.regImport && (
+              <button
+                type="button"
+                onClick={() => setIsRegImportOpen(true)}
+                className="inline-flex items-center gap-1.5 bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] border border-[var(--border)] text-xs font-medium px-3 py-2.5 rounded-xl transition-colors cursor-pointer"
+              >
+                <Upload size={13} className="text-[var(--primary-bright)]" />
+                <span>{t('importReg', lang)}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1638,7 +1645,7 @@ export default function Schedule() {
 
               {isMoreMenuOpen && (
                 <div className="absolute right-0 top-full mt-2 z-40 w-56 bg-[var(--surface)] border border-[var(--border-strong)] rounded-xl p-1.5 space-y-0.5 text-xs">
-                  {extensionStatus?.connected && (
+                  {accountCtx.features.extensionBridge && extensionStatus?.connected && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1935,7 +1942,7 @@ export default function Schedule() {
       )}
 
       {/* KMUTNB Reg Importer Modal */}
-      {isRegImportOpen && (
+      {accountCtx.features.regImport && isRegImportOpen && (
         <RegImportModal
           isOpen={isRegImportOpen}
           defaultFocus="schedule"
