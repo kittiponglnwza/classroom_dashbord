@@ -312,11 +312,11 @@ export default function KmutnbStudentCard({
                         <span className="text-[#8E9BB0] font-medium shrink-0 text-[9.5px]">
                           {isTh ? 'สาขา' : 'Class'}
                         </span>
-                        <span className="text-[#B6C2D4] truncate text-[10px]">
-                          {deptProgramText
-                            ? `${deptProgramText} · ${decodedKmutnb.campusLabel[langKey]}`
-                            : decodedKmutnb.campusLabel[langKey]}
-                        </span>
+                        <div className="text-[#B6C2D4] text-[10px] flex items-center gap-1 min-w-0">
+                          {deptProgramText && <span className="truncate">{deptProgramText}</span>}
+                          {deptProgramText && <span aria-hidden="true" className="shrink-0">·</span>}
+                          <span className="shrink-0">{decodedKmutnb.campusLabel[langKey]}</span>
+                        </div>
                       </div>
                     </div>
                   ) : (
