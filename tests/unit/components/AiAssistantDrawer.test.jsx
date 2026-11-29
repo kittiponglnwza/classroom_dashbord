@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Layout from '../../../src/components/Layout';
 import AttachmentRow from '../../../src/components/AttachmentRow';
+import CourseNotesTab from '../../../src/components/CourseNotesTab';
 import { AuthContext } from '../../../src/contexts/AuthContext';
 import { SettingsProvider } from '../../../src/contexts/SettingsContext';
 import { ToastProvider } from '../../../src/contexts/ToastContext';
@@ -30,6 +31,7 @@ const mockClassroomValue = {
   lastSyncTime: null,
   syncClassroom: vi.fn(),
   handleNotesChange: vi.fn(),
+  handleAddCourseNote: vi.fn(),
 };
 
 const mockUiValue = {
@@ -352,13 +354,13 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     expect(dialog).toHaveAttribute('data-expanded', 'false');
   });
 
-  it('persists AI chat history per account across remounts, supports Copy and Save to Assignment Notes, and clears on Reset', async () => {
+  it('persists AI chat history per account across remounts, supports Copy and Save to Course Notes, and clears on Reset', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: writeTextMock },
       configurable: true,
     });
-    mockClassroomValue.handleNotesChange.mockClear();
+    mockClassroomValue.handleAddCourseNote.mockClear();
 
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
@@ -389,16 +391,18 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
       expect(writeTextMock).toHaveBeenCalledWith('สรุปสำคัญ: ทำ Backlog 5 ข้อและส่งก่อนวันอาทิตย์');
     });
 
-    // Save to assignment notes via inline picker
+    // Save to course notes via inline course picker
     fireEvent.click(screen.getByRole('button', { name: 'เซฟลงโน้ต' }));
     const picker = screen.getByTestId('save-note-picker');
-    expect(picker).toHaveTextContent('Sprint 1 Backlog');
-    fireEvent.click(screen.getByRole('button', { name: /Sprint 1 Backlog/ }));
+    expect(picker).toHaveTextContent('Software Engineering');
+    fireEvent.click(screen.getByRole('button', { name: /Software Engineering/ }));
 
-    expect(mockClassroomValue.handleNotesChange).toHaveBeenCalledTimes(1);
-    const [savedId, savedNotes] = mockClassroomValue.handleNotesChange.mock.calls[0];
-    expect(savedId).toBe('a1');
-    expect(savedNotes).toContain('สรุปสำคัญ: ทำ Backlog 5 ข้อและส่งก่อนวันอาทิตย์');
+    expect(mockClassroomValue.handleAddCourseNote).toHaveBeenCalledTimes(1);
+    const savedCourseNote = mockClassroomValue.handleAddCourseNote.mock.calls[0][0];
+    expect(savedCourseNote.courseId).toBe('c1');
+    expect(savedCourseNote.course).toBe('Software Engineering');
+    expect(savedCourseNote.source).toBe('ai');
+    expect(savedCourseNote.content).toContain('สรุปสำคัญ: ทำ Backlog 5 ข้อและส่งก่อนวันอาทิตย์');
 
     // Simulate full page refresh (unmount + fresh render)
     unmount();
@@ -414,5 +418,56 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     expect(
       localStorage.getItem('classroom_hub_s6601012610012@email.kmutnb.ac.th_ai_chat_history')
     ).toBeNull();
+  });
+
+  it('allows creating, editing, and deleting notes in CourseNotesTab', () => {
+    const onAdd = vi.fn();
+    const onUpdate = vi.fn();
+    const onDelete = vi.fn();
+
+    render(
+      <CourseNotesTab
+        course={{ id: 'c1', name: 'Software Engineering', code: '010123131' }}
+        notes={[
+          {
+            id: 'n1',
+            courseId: 'c1',
+            course: 'Software Engineering',
+            title: 'CH1.pdf',
+            content: '- **Sprint**: 2 weeks',
+            source: 'ai',
+            createdAt: '2026-11-29T10:00:00.000Z',
+          },
+        ]}
+        onAddNote={onAdd}
+        onUpdateNote={onUpdate}
+        onDeleteNote={onDelete}
+        lang="th"
+      />
+    );
+
+    expect(screen.getByText('CH1.pdf')).toBeInTheDocument();
+    expect(screen.getByText('สรุปจาก AI')).toBeInTheDocument();
+
+    // Create a manual note
+    fireEvent.click(screen.getByTestId('add-course-note-btn'));
+    fireEvent.change(screen.getByPlaceholderText(/หัวข้อโน้ต/), { target: { value: 'แนวสอบกลางภาค' } });
+    fireEvent.change(screen.getByPlaceholderText(/พิมพ์สรุปหรือโน้ต/), { target: { value: 'ออกบท 1-4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกโน้ต' }));
+
+    expect(onAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        courseId: 'c1',
+        course: 'Software Engineering',
+        title: 'แนวสอบกลางภาค',
+        content: 'ออกบท 1-4',
+        source: 'manual',
+      })
+    );
+
+    // Delete existing note (2-step confirm)
+    fireEvent.click(screen.getByRole('button', { name: 'ลบโน้ต' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ยืนยัน' }));
+    expect(onDelete).toHaveBeenCalledWith('n1');
   });
 });

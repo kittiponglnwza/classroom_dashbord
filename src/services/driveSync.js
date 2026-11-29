@@ -45,7 +45,8 @@ const STANDARD_SCOPED_KEYS = [
   KEYS.profile,
   KEYS.lastSync,
   KEYS.topics,
-  KEYS.academic
+  KEYS.academic,
+  KEYS.courseNotes
 ];
 
 const isSafeSyncKey = (fullKey, expectedEmail = '') => {

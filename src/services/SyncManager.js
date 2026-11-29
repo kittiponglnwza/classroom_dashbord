@@ -313,6 +313,7 @@ class SyncManager {
       // Check key base name
       const isAssignments = fullKey.startsWith(KEYS.assignments);
       const isSchedule = fullKey.startsWith(KEYS.schedule);
+      const isCourseNotes = fullKey.startsWith(KEYS.courseNotes);
       const isExams = fullKey.startsWith(KEYS.exams);
       const isAcademic = fullKey.startsWith(KEYS.academic);
       const isDeletedIds = fullKey.startsWith('classroom_hub_deleted_ids');
@@ -342,6 +343,14 @@ class SyncManager {
           const remoteArr = remoteParsed.data || [];
           const localIsNewer = new Date(localParsed.timestamp || 0) >= new Date(remoteParsed.timestamp || 0);
           const mergedArr = this.mergeEntitiesById(localArr, remoteArr, localIsNewer, getTombstoneMap('schedule'));
+          merged[fullKey] = resolveCollectionResult(localStr, remoteStr, localParsed, remoteParsed, mergedArr);
+        } else if (isCourseNotes) {
+          const localParsed = JSON.parse(localStr);
+          const remoteParsed = JSON.parse(remoteStr);
+          const localArr = localParsed.data || [];
+          const remoteArr = remoteParsed.data || [];
+          const localIsNewer = new Date(localParsed.timestamp || 0) >= new Date(remoteParsed.timestamp || 0);
+          const mergedArr = this.mergeEntitiesById(localArr, remoteArr, localIsNewer, getTombstoneMap('courseNotes'));
           merged[fullKey] = resolveCollectionResult(localStr, remoteStr, localParsed, remoteParsed, mergedArr);
         } else if (isExams) {
           const localParsed = JSON.parse(localStr);

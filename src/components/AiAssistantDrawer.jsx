@@ -21,6 +21,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
 import { useClassroomUI } from '../contexts/ClassroomUIContext';
 import { useToast } from '../hooks/useToast';
+import { getCourseDotClass } from '../utils/colors';
 import { examRepository } from '../repositories/examRepository';
 import { buildWorkspaceSnapshot, sendGeminiMessage } from '../services/api/geminiApi';
 
@@ -90,7 +91,9 @@ const saveChatHistory = (email, messages, lastInteractionId) => {
         ? { fetchedFiles: msg.fetchedFiles }
         : {}),
       ...(msg.targetAssignmentId ? { targetAssignmentId: msg.targetAssignmentId } : {}),
+      ...(msg.targetCourseId ? { targetCourseId: msg.targetCourseId } : {}),
       ...(msg.targetCourse ? { targetCourse: msg.targetCourse } : {}),
+      ...(msg.sourceTitle ? { sourceTitle: msg.sourceTitle } : {}),
     }));
     localStorage.setItem(
       key,
@@ -348,18 +351,27 @@ const localizeAssistantError = (error, lang) => {
     : 'ไม่สามารถเชื่อมต่อกับผู้ช่วย AI ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง';
 };
 
-function RoutePathWatcher({ onPathChange }) {
+function RoutePathWatcher({ onRouteChange }) {
   const location = useLocation();
   useEffect(() => {
-    onPathChange(location?.pathname || '');
-  }, [location?.pathname, onPathChange]);
+    onRouteChange({
+      pathname: location?.pathname || '',
+      search: location?.search || '',
+    });
+  }, [location?.pathname, location?.search, onRouteChange]);
   return null;
 }
 
 export default function AiAssistantDrawer({ isOpen, onClose }) {
   const { isLoggedIn = false, profile = {}, login } = useAuth() || {};
   const { lang = 'th' } = useSettings() || {};
-  const { schedule = [], assignments = [], handleNotesChange } = useClassroom() || {};
+  const {
+    schedule = [],
+    assignments = [],
+    courses = [],
+    handleNotesChange,
+    handleAddCourseNote,
+  } = useClassroom() || {};
   const { visibleAssignments = [], visibleCourses = [], visibleResources = [] } = useClassroomUI() || {};
   const { addToast } = useToast() || {};
   const inRouter = useInRouterContext();
@@ -379,7 +391,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [savedNoteMsgId, setSavedNoteMsgId] = useState(null);
   const [notePickerMsgId, setNotePickerMsgId] = useState(null);
-  const [currentRoutePath, setCurrentRoutePath] = useState('');
+  const [currentRoute, setCurrentRoute] = useState({ pathname: '', search: '' });
 
   const abortRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -401,9 +413,33 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   }, []);
 
   const routeAssignmentId = useMemo(() => {
-    const match = String(currentRoutePath || '').match(/^\/assignments\/([^/?#]+)/);
+    const match = String(currentRoute.pathname || '').match(/^\/assignments\/([^/?#]+)/);
     return match ? decodeURIComponent(match[1]) : '';
-  }, [currentRoutePath]);
+  }, [currentRoute.pathname]);
+
+  const routeSelectedCourseName = useMemo(() => {
+    if (!String(currentRoute.pathname || '').startsWith('/courses')) return '';
+    try {
+      const params = new URLSearchParams(currentRoute.search || '');
+      return params.get('selected') || '';
+    } catch {
+      return '';
+    }
+  }, [currentRoute.pathname, currentRoute.search]);
+
+  const allSelectableCourses = useMemo(() => {
+    const combined = [...visibleCourses, ...courses];
+    const seen = new Set();
+    const deduped = [];
+    for (const item of combined) {
+      if (!item?.name) continue;
+      const key = String(item.id || item.name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(item);
+    }
+    return deduped;
+  }, [visibleCourses, courses]);
 
   const allSelectableAssignments = useMemo(() => {
     const combined = [...visibleAssignments, ...assignments];
@@ -548,6 +584,62 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     [addToast, lang]
   );
 
+  const resolveTargetCourse = useCallback(
+    (msg) => {
+      const targetId = msg?.targetCourseId || '';
+      const targetName = msg?.targetCourse || routeSelectedCourseName || '';
+      if (targetId) {
+        const byId = allSelectableCourses.find((c) => String(c.id) === String(targetId));
+        if (byId) return byId;
+      }
+      if (targetName) {
+        const byName = allSelectableCourses.find((c) => c.name === targetName);
+        if (byName) return byName;
+      }
+      return null;
+    },
+    [allSelectableCourses, routeSelectedCourseName]
+  );
+
+  const handleSaveReplyToCourse = useCallback(
+    (msg, targetCourse) => {
+      if (!targetCourse?.name || !handleAddCourseNote) return;
+      const firstLine = String(msg.content || '')
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[#*\-\s•]+/, '').replace(/\*\*/g, '').trim())
+        .find(Boolean);
+      const sourceFile = Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 ? msg.fetchedFiles[0] : '';
+      const noteTitle =
+        sourceFile ||
+        msg.sourceTitle ||
+        (firstLine ? firstLine.slice(0, 64) + (firstLine.length > 64 ? '...' : '') : '') ||
+        (lang === 'en' ? 'AI Summary' : 'สรุปจาก AI');
+
+      handleAddCourseNote({
+        courseId: targetCourse.id || '',
+        course: targetCourse.name,
+        courseCode: targetCourse.code || '',
+        title: noteTitle,
+        content: msg.content,
+        source: 'ai',
+        sourceFile,
+      });
+
+      setNotePickerMsgId(null);
+      setSavedNoteMsgId(msg.id);
+      if (saveNoteTimerRef.current) clearTimeout(saveNoteTimerRef.current);
+      saveNoteTimerRef.current = setTimeout(() => setSavedNoteMsgId(null), 2200);
+
+      addToast?.(
+        lang === 'en'
+          ? `Saved to "${targetCourse.name}" notes`
+          : `บันทึกลงโน้ตวิชา "${targetCourse.name}" แล้ว`,
+        'success'
+      );
+    },
+    [handleAddCourseNote, lang, addToast]
+  );
+
   const handleSaveReplyToAssignment = useCallback(
     (msg, targetAssignment) => {
       if (!targetAssignment?.id || !handleNotesChange) return;
@@ -586,26 +678,46 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
 
   const handleTriggerSaveNote = useCallback(
     (msg) => {
-      if (!handleNotesChange || allSelectableAssignments.length === 0) {
-        addToast?.(
-          lang === 'en' ? 'No assignments available to save notes to.' : 'ยังไม่มีรายการงานสำหรับบันทึกโน้ต',
-          'info'
-        );
-        return;
-      }
-
-      const preferredId = msg.targetAssignmentId || routeAssignmentId;
-      if (preferredId) {
-        const directMatch = allSelectableAssignments.find((a) => String(a.id) === String(preferredId));
-        if (directMatch) {
-          handleSaveReplyToAssignment(msg, directMatch);
+      // 1. If opened on or from a specific Assignment Detail page, save to that assignment's note
+      const preferredAssignId = msg.targetAssignmentId || routeAssignmentId;
+      if (preferredAssignId && handleNotesChange) {
+        const directAssign = allSelectableAssignments.find((a) => String(a.id) === String(preferredAssignId));
+        if (directAssign) {
+          handleSaveReplyToAssignment(msg, directAssign);
           return;
         }
       }
 
-      setNotePickerMsgId((prev) => (prev === msg.id ? null : msg.id));
+      // 2. If tied to a specific Course (from Ask AI on a course file or while inside that course), save directly to Course Notes
+      if (handleAddCourseNote) {
+        const directCourse = resolveTargetCourse(msg);
+        if (directCourse) {
+          handleSaveReplyToCourse(msg, directCourse);
+          return;
+        }
+        if (allSelectableCourses.length > 0) {
+          setNotePickerMsgId((prev) => (prev === msg.id ? null : msg.id));
+          return;
+        }
+      }
+
+      addToast?.(
+        lang === 'en' ? 'No courses available to save notes to.' : 'ยังไม่มีรายวิชาสำหรับบันทึกโน้ต',
+        'info'
+      );
     },
-    [handleNotesChange, allSelectableAssignments, routeAssignmentId, handleSaveReplyToAssignment, addToast, lang]
+    [
+      routeAssignmentId,
+      handleNotesChange,
+      allSelectableAssignments,
+      handleSaveReplyToAssignment,
+      handleAddCourseNote,
+      resolveTargetCourse,
+      handleSaveReplyToCourse,
+      allSelectableCourses.length,
+      addToast,
+      lang,
+    ]
   );
 
   const processSelectedFiles = useCallback(
@@ -700,7 +812,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       const filesToSend = isOverride ? [] : pendingFiles;
       const driveFilesToSend = Array.isArray(overrideDriveFiles) ? overrideDriveFiles : [];
       const targetAssignmentId = meta?.assignmentId || routeAssignmentId || '';
-      const targetCourse = meta?.course || driveFilesToSend[0]?.course || '';
+      const targetCourseId = meta?.courseId || driveFilesToSend[0]?.courseId || '';
+      const targetCourse = meta?.course || driveFilesToSend[0]?.course || routeSelectedCourseName || '';
+      const sourceTitle = meta?.sourceTitle || driveFilesToSend[0]?.sourceTitle || '';
 
       if ((!textToSend && filesToSend.length === 0 && driveFilesToSend.length === 0) || isLoading) return;
 
@@ -794,7 +908,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           content: result.data.reply,
           fetchedFiles: result.data.fetchedRemoteFiles || [],
           ...(targetAssignmentId ? { targetAssignmentId } : {}),
+          ...(targetCourseId ? { targetCourseId } : {}),
           ...(targetCourse ? { targetCourse } : {}),
+          ...(sourceTitle ? { sourceTitle } : {}),
           createdAt: replyTs,
         },
       ]);
@@ -814,6 +930,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       profile,
       lastInteractionId,
       routeAssignmentId,
+      routeSelectedCourseName,
     ]
   );
 
@@ -836,7 +953,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         setIsMinimized(false);
         handleSend(reqPrompt, reqDriveFiles, {
           assignmentId: detail.assignmentId || '',
+          courseId: detail.courseId || reqDriveFiles[0]?.courseId || '',
           course: detail.course || reqDriveFiles[0]?.course || '',
+          sourceTitle: reqDriveFiles[0]?.sourceTitle || '',
         });
       }
     };
@@ -855,7 +974,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   };
 
   if (!isOpen) {
-    return inRouter ? <RoutePathWatcher onPathChange={setCurrentRoutePath} /> : null;
+    return inRouter ? <RoutePathWatcher onRouteChange={setCurrentRoute} /> : null;
   }
 
   const summaryStatsText =
@@ -909,7 +1028,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
 
   return (
     <>
-      {inRouter && <RoutePathWatcher onPathChange={setCurrentRoutePath} />}
+      {inRouter && <RoutePathWatcher onRouteChange={setCurrentRoute} />}
       <section
         role="dialog"
       aria-modal="false"
@@ -1134,20 +1253,14 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
               const isNotePickerOpen = notePickerMsgId === msg.id;
               const directAssignId = msg.targetAssignmentId || routeAssignmentId;
               const hasDirectAssign = Boolean(
-                directAssignId && allSelectableAssignments.some((a) => String(a.id) === String(directAssignId))
+                directAssignId &&
+                  handleNotesChange &&
+                  allSelectableAssignments.some((a) => String(a.id) === String(directAssignId))
               );
-              const sortedPickerAssignments = isNotePickerOpen
-                ? [...allSelectableAssignments]
-                    .sort((a, b) => {
-                      const aCourseMatch = msg.targetCourse && a.course === msg.targetCourse ? 1 : 0;
-                      const bCourseMatch = msg.targetCourse && b.course === msg.targetCourse ? 1 : 0;
-                      if (aCourseMatch !== bCourseMatch) return bCourseMatch - aCourseMatch;
-                      const aPending = a.status !== 'done' && a.status !== 'read' ? 1 : 0;
-                      const bPending = b.status !== 'done' && b.status !== 'read' ? 1 : 0;
-                      return bPending - aPending;
-                    })
-                    .slice(0, 10)
-                : [];
+              const directCourse = !hasDirectAssign && handleAddCourseNote ? resolveTargetCourse(msg) : null;
+              const canSaveNote = Boolean(
+                hasDirectAssign || (handleAddCourseNote && allSelectableCourses.length > 0)
+              );
 
               return (
                 <div
@@ -1169,7 +1282,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                     )}
                     <FormattedAssistantReply content={msg.content} />
 
-                    {/* Compact Reply Action Bar: Timestamp + Copy + Save to Assignment Note */}
+                    {/* Compact Reply Action Bar: Timestamp + Copy + Save to Course/Assignment Note */}
                     <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
                       <span className="text-[10px] font-mono text-[var(--text-muted)] select-none">
                         {msg.createdAt ? formatChatTime(msg.createdAt, lang) : ''}
@@ -1198,7 +1311,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                           </span>
                         </button>
 
-                        {handleNotesChange && allSelectableAssignments.length > 0 && (
+                        {canSaveNote && (
                           <button
                             type="button"
                             data-testid={`assistant-save-note-${msg.id}`}
@@ -1223,11 +1336,15 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                                   : 'บันทึกแล้ว'
                                 : hasDirectAssign
                                   ? lang === 'en'
-                                    ? 'Save to Note'
+                                    ? 'Save to Task'
                                     : 'เซฟลงโน้ตงานนี้'
-                                  : lang === 'en'
-                                    ? 'Save to Note'
-                                    : 'เซฟลงโน้ต'}
+                                  : directCourse
+                                    ? lang === 'en'
+                                      ? 'Save to Course'
+                                      : 'เซฟลงโน้ตวิชานี้'
+                                    : lang === 'en'
+                                      ? 'Save to Note'
+                                      : 'เซฟลงโน้ต'}
                             </span>
                           </button>
                         )}
@@ -1241,7 +1358,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                       >
                         <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)] px-1">
                           <span>
-                            {lang === 'en' ? 'Choose an assignment note:' : 'เลือกงานที่ต้องการบันทึกโน้ต:'}
+                            {lang === 'en' ? 'Choose a course to save note:' : 'เลือกวิชาที่ต้องการบันทึกโน้ต:'}
                           </span>
                           <button
                             type="button"
@@ -1251,20 +1368,28 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                             <X size={12} />
                           </button>
                         </div>
-                        <div className="max-h-36 overflow-y-auto space-y-0.5">
-                          {sortedPickerAssignments.map((assign) => (
+                        <div className="max-h-40 overflow-y-auto space-y-0.5">
+                          {allSelectableCourses.map((courseItem) => (
                             <button
-                              key={assign.id}
+                              key={courseItem.id || courseItem.name}
                               type="button"
-                              onClick={() => handleSaveReplyToAssignment(msg, assign)}
+                              onClick={() => handleSaveReplyToCourse(msg, courseItem)}
                               className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/[0.07] transition-colors cursor-pointer flex items-center justify-between gap-2 min-w-0"
                             >
-                              <span className="text-[11.5px] text-white truncate flex-1 min-w-0">
-                                {assign.title}
-                              </span>
-                              <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[110px] shrink-0">
-                                {assign.course}
-                              </span>
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span
+                                  aria-hidden="true"
+                                  className={`w-2 h-2 rounded-full shrink-0 ${getCourseDotClass(courseItem.color)}`}
+                                />
+                                <span className="text-[11.5px] text-white truncate">
+                                  {courseItem.name}
+                                </span>
+                              </div>
+                              {courseItem.code && (
+                                <span className="text-[10px] font-mono text-[var(--text-muted)] truncate max-w-[96px] shrink-0">
+                                  {courseItem.code}
+                                </span>
+                              )}
                             </button>
                           ))}
                         </div>

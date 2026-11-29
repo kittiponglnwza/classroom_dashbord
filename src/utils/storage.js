@@ -475,11 +475,13 @@ export const resetDatabase = (email) => {
     StorageRepository.remove(KEYS.exams, userEmail);
     StorageRepository.remove(KEYS.topics, userEmail);
     StorageRepository.remove(KEYS.academic, userEmail);
+    StorageRepository.remove(KEYS.courseNotes, userEmail);
     StorageRepository.remove(DELETED_IDS_KEY, userEmail);
     StorageRepository.remove(`classroom_hub_calendar_event_map_${userEmail}`);
     StorageRepository.remove(`classroom_hub_settings_last_updated_${userEmail}`);
     StorageRepository.remove(`classroom_hub_drive_dirty_${userEmail}`);
     StorageRepository.remove(`classroom_hub_${userEmail}_language`);
+    StorageRepository.remove(`classroom_hub_${userEmail}_ai_chat_history`);
     StorageRepository.remove(`classroom_hub_schema_version_${userEmail}`);
     
     return {
@@ -509,6 +511,57 @@ export const getPinnedItems = (email) => {
 export const savePinnedItems = (pinnedIds, email) => {
   const normalized = Array.isArray(pinnedIds) ? Array.from(new Set(pinnedIds.map(String))) : [];
   StorageRepository.set(KEYS.pinnedItems, normalized, email);
+};
+
+/* Course Notes (Per-Course Study Notes & Saved AI Summaries) */
+export const getCourseNotes = (email) => {
+  const stored = StorageRepository.get(KEYS.courseNotes, email, true);
+  return Array.isArray(stored) ? stored : [];
+};
+
+export const saveCourseNotes = (notes, email) => {
+  StorageRepository.set(KEYS.courseNotes, Array.isArray(notes) ? notes : [], email);
+};
+
+export const addCourseNote = (note, email) => {
+  const existing = getCourseNotes(email);
+  const nowIso = new Date().toISOString();
+  const newNote = {
+    id: `cnote-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    courseId: '',
+    course: '',
+    courseCode: '',
+    title: '',
+    content: '',
+    source: 'manual',
+    sourceFile: '',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    ...note,
+  };
+  const updated = [newNote, ...existing];
+  saveCourseNotes(updated, email);
+  return updated;
+};
+
+export const updateCourseNote = (id, patch, email) => {
+  const existing = getCourseNotes(email);
+  const nowIso = new Date().toISOString();
+  const updated = existing.map((item) =>
+    String(item.id) === String(id) ? { ...item, ...patch, updatedAt: nowIso } : item
+  );
+  saveCourseNotes(updated, email);
+  return updated;
+};
+
+export const deleteCourseNote = (id, email) => {
+  const existing = getCourseNotes(email);
+  const updated = existing.filter((item) => String(item.id) !== String(id));
+  saveCourseNotes(updated, email);
+  if (email) {
+    recordDeletedId('courseNotes', id, email);
+  }
+  return updated;
 };
 
 /* Gmail Notifications Scoped Helpers */

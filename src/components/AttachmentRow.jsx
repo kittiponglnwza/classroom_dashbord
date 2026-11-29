@@ -5,6 +5,7 @@ import { extractDriveFileId } from '../services/ClassroomService';
 export default function AttachmentRow({
   attachment,
   course = '',
+  courseId = '',
   sourceTitle = '',
   sourceKind = 'resource',
   assignmentId = '',
@@ -37,12 +38,14 @@ export default function AttachmentRow({
         detail: {
           prompt,
           assignmentId: assignmentId ? String(assignmentId) : '',
+          courseId: courseId ? String(courseId) : '',
           course,
           driveFile: {
             name: attachment.name,
             link: safeLink || '',
             driveFileId: resolvedDriveId || '',
             course,
+            courseId: courseId ? String(courseId) : '',
             sourceTitle,
           },
         },

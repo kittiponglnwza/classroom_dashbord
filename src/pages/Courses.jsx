@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import AssignmentCard from '../components/AssignmentCard';
 import AttachmentRow from '../components/AttachmentRow';
+import CourseNotesTab from '../components/CourseNotesTab';
 import PageHeader from '../components/PageHeader';
 import SectionHeader from '../components/SectionHeader';
 import {
@@ -208,6 +209,7 @@ function ResourceCard({
                   key={idx}
                   attachment={att}
                   course={resource.course || ''}
+                  courseId={resource.courseId || ''}
                   sourceTitle={title}
                   sourceKind="resource"
                   lang={lang}
@@ -329,8 +331,9 @@ export default function Courses() {
   const { isLoggedIn, accessToken, profile, login } = useAuth();
   const { lang } = useSettings();
   const {
-    courses, assignments, resources, topics,
-    handleStatusChange, handleTrackAsAssignment, handleUntrackAssignment
+    courses, assignments, resources, topics, courseNotes = [],
+    handleStatusChange, handleTrackAsAssignment, handleUntrackAssignment,
+    handleAddCourseNote, handleUpdateCourseNote, handleDeleteCourseNote
   } = useClassroom();
 
   const {
@@ -447,6 +450,7 @@ export default function Courses() {
 
   const courseAssignments = assignments.filter((a) => matchesCourseItem(a, selectedCourseObj, selectedCourseName));
   const courseResources = resources.filter((r) => matchesCourseItem(r, selectedCourseObj, selectedCourseName));
+  const selectedCourseNotes = courseNotes.filter((n) => matchesCourseItem(n, selectedCourseObj, selectedCourseName));
   const courseTopics = topics ? topics.filter(tItem => tItem.courseId === selectedCourseObj.id) : [];
 
   const knownTopicIds = new Set(courseTopics.map(tItem => tItem.id));
@@ -661,6 +665,18 @@ export default function Courses() {
                   {courseAssignments.length}
                 </span>
               </button>
+              <button
+                type="button"
+                data-testid="course-notes-tab"
+                onClick={() => updateParams({ tab: 'notes' })}
+                className={`px-3 sm:px-4 h-8 rounded-lg text-xs flex items-center gap-2 transition-colors cursor-pointer border whitespace-nowrap shrink-0 ${getTabStyles(themeColor, activeTab === 'notes')}`}
+              >
+                <FileText size={14} strokeWidth={1.5} />
+                <span>{lang === 'en' ? 'Notes' : 'โน้ตสรุป'}</span>
+                <span className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded border font-medium ${getTabBadgeStyles(themeColor, activeTab === 'notes')}`}>
+                  {selectedCourseNotes.length}
+                </span>
+              </button>
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
@@ -706,7 +722,7 @@ export default function Courses() {
           </div>
 
           <div className="space-y-6">
-            {courseTopics.length > 0 && (
+            {activeTab !== 'notes' && courseTopics.length > 0 && (
               <div className="space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] px-1">
                   <Filter size={14} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
@@ -756,7 +772,28 @@ export default function Courses() {
               </div>
             )}
 
-            {activeTab === 'assignments' ? (() => {
+            {activeTab === 'notes' ? (() => {
+              const filteredNotes = courseSearch.trim()
+                ? selectedCourseNotes.filter((n) => {
+                    const q = courseSearch.toLowerCase();
+                    return (
+                      String(n.title || '').toLowerCase().includes(q) ||
+                      String(n.content || '').toLowerCase().includes(q)
+                    );
+                  })
+                : selectedCourseNotes;
+              return (
+                <CourseNotesTab
+                  course={selectedCourseObj}
+                  notes={filteredNotes}
+                  onAddNote={handleAddCourseNote}
+                  onUpdateNote={handleUpdateCourseNote}
+                  onDeleteNote={handleDeleteCourseNote}
+                  lang={lang}
+                  viewMode={viewMode}
+                />
+              );
+            })() : activeTab === 'assignments' ? (() => {
               const filteredAll = filterCourseItems(courseAssignments);
               const pinnedAssignments = filteredAll.filter(item => isItemPinned(item.id));
               const unpinnedAssignments = courseAssignments.filter(item => !isItemPinned(item.id));

@@ -6,6 +6,7 @@ import {
   syncClassroomAssignments, getToken, getProfile, recordDeletedId, getHiddenCourses,
   getResources, saveResources, saveAssignments, getActiveEmail, setActiveEmail, resetDatabase,
   getSchedule, saveSchedule, getTopics, saveTopics,
+  getCourseNotes, addCourseNote, updateCourseNote, deleteCourseNote,
   getAcademicData, saveAcademicData, createDefaultAcademicData, getVerifiedTokenEmail
 } from '../utils/storage';
 import { StorageRepository } from '../repositories/StorageRepository';
@@ -37,6 +38,7 @@ export const ClassroomProvider = ({ children }) => {
   const [resources, setResources] = useState([]);
   const [schedule, setSchedule] = useState([]);
   const [topics, setTopics] = useState([]);
+  const [courseNotes, setCourseNotes] = useState([]);
   const [academicData, setAcademicData] = useState(() => createDefaultAcademicData());
   const [extensionStatus, setExtensionStatus] = useState({ connected: false });
   const [lastSyncTime, setLastSyncTime] = useState(null);
@@ -79,6 +81,7 @@ export const ClassroomProvider = ({ children }) => {
     setResources(getResources(email));
     setSchedule(getSchedule(email));
     setTopics(getTopics(email));
+    setCourseNotes(getCourseNotes(email));
     setAcademicData(getAcademicData(email));
     setLastSyncTime(getLastSync(email));
   }, []);
@@ -484,6 +487,28 @@ export const ClassroomProvider = ({ children }) => {
     syncManager.queueSync(accessToken, email);
   }, [accessToken]);
 
+  const handleAddCourseNote = useCallback((note) => {
+    const email = getActiveEmail();
+    const updated = addCourseNote(note, email);
+    setCourseNotes(updated);
+    syncManager.queueSync(accessToken, email);
+    return updated[0] || null;
+  }, [accessToken]);
+
+  const handleUpdateCourseNote = useCallback((id, patch) => {
+    const email = getActiveEmail();
+    const updated = updateCourseNote(id, patch, email);
+    setCourseNotes(updated);
+    syncManager.queueSync(accessToken, email);
+  }, [accessToken]);
+
+  const handleDeleteCourseNote = useCallback((id) => {
+    const email = getActiveEmail();
+    const updated = deleteCourseNote(id, email);
+    setCourseNotes(updated);
+    syncManager.queueSync(accessToken, email);
+  }, [accessToken]);
+
   const handleDueDateChange = useCallback((id, newDueDate) => {
     const email = getActiveEmail();
     setAssignments(updateAssignmentDueDate(id, newDueDate, email));
@@ -601,6 +626,7 @@ export const ClassroomProvider = ({ children }) => {
     setCourses(reset.courses);
     setResources([]);
     setTopics([]);
+    setCourseNotes([]);
     setAcademicData(createDefaultAcademicData());
     setLastSyncTime(null);
     setSchedule([]);
@@ -948,17 +974,17 @@ export const ClassroomProvider = ({ children }) => {
   }, [isLoggedIn, accessToken, syncClassroom]);
 
   const value = React.useMemo(() => ({
-    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, topics,
+    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, topics, courseNotes,
     syncClassroom, syncCourses, handleStatusChange, handleNotesChange, handleDueDateChange, handleAddAssignment,
     handleUpdateAssignment, handleDeleteAssignment, handleDeleteScheduleEntry, handleSaveScheduleEntry,
     handleClearSchedule, handleSaveAcademicData, handleImportRegData, requestExtensionSync,
-    handleTrackAsAssignment, handleUntrackAssignment, resetData
+    handleTrackAsAssignment, handleUntrackAssignment, handleAddCourseNote, handleUpdateCourseNote, handleDeleteCourseNote, resetData
   }), [
-    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, topics,
+    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, topics, courseNotes,
     syncClassroom, syncCourses, handleStatusChange, handleNotesChange, handleDueDateChange, handleAddAssignment,
     handleUpdateAssignment, handleDeleteAssignment, handleDeleteScheduleEntry, handleSaveScheduleEntry,
     handleClearSchedule, handleSaveAcademicData, handleImportRegData, requestExtensionSync,
-    handleTrackAsAssignment, handleUntrackAssignment, resetData
+    handleTrackAsAssignment, handleUntrackAssignment, handleAddCourseNote, handleUpdateCourseNote, handleDeleteCourseNote, resetData
   ]);
 
   return <ClassroomContext.Provider value={value}>{children}</ClassroomContext.Provider>;
