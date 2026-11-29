@@ -2,7 +2,7 @@
 
 Live app: [https://classrooms-hub.vercel.app/](https://classrooms-hub.vercel.app/)
 
-CH Classroom Hub is a dark-mode student dashboard built to keep Google Classroom coursework, class timetables, exam seating, GPA tracking, and deadline alerts in one place. It runs entirely in the browser using Google APIs and local storage, with no custom backend server.
+CH Classroom Hub is a dark-mode student dashboard built to keep Google Classroom coursework, class timetables, exam seating, GPA tracking, AI study assistance, and deadline alerts in one place. It runs local-first in the browser using Google APIs and private Google Drive sync, paired with lightweight Vercel Serverless Functions (`/api/gemini`, `/api/exam-room`) for authenticated AI chat and KMUTNB exam-room lookups.
 
 ## Features
 

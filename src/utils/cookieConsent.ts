@@ -4,7 +4,23 @@ const CONSENT_VERSION = 1;
 const CONSENT_MAX_AGE_SECONDS = 365 * 24 * 60 * 60; // 365 days
 export const CONSENT_CHANGE_EVENT = 'classroom-hub-consent-changed';
 
-function notifyConsentChanged() {
+export interface CookieConsentRecord {
+  version: number;
+  necessary: true;
+  preferences: boolean;
+  analytics: boolean;
+  status: string;
+  updatedAt: string;
+  expiresAt: number;
+}
+
+export interface SaveCookieConsentOptions {
+  preferences?: boolean;
+  analytics?: boolean;
+  status?: string;
+}
+
+function notifyConsentChanged(): void {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   try {
     window.dispatchEvent(new CustomEvent(CONSENT_CHANGE_EVENT));
@@ -15,16 +31,18 @@ function notifyConsentChanged() {
 
 /**
  * Builds RFC 6265 compliant cookie attribute string for client-managed consent cookie.
- * Note: HttpOnly is a server-only response header flag and cannot be set via document.cookie
- * in a pure SPA architecture without a backend server.
+ * Note: HttpOnly is a server-only response header flag and cannot be set via document.cookie.
  */
-export function buildConsentCookieAttributes(maxAgeSeconds = CONSENT_MAX_AGE_SECONDS, protocol = typeof window !== 'undefined' ? window.location?.protocol : 'http:') {
+export function buildConsentCookieAttributes(
+  maxAgeSeconds: number = CONSENT_MAX_AGE_SECONDS,
+  protocol: string = typeof window !== 'undefined' ? window.location?.protocol : 'http:'
+): string {
   const expiresDate = new Date(Date.now() + maxAgeSeconds * 1000).toUTCString();
   const parts = [
     'Path=/',
     `Max-Age=${maxAgeSeconds}`,
     `Expires=${expiresDate}`,
-    'SameSite=Lax'
+    'SameSite=Lax',
   ];
   if (protocol === 'https:') {
     parts.push('Secure');
@@ -32,11 +50,11 @@ export function buildConsentCookieAttributes(maxAgeSeconds = CONSENT_MAX_AGE_SEC
   return parts.join('; ');
 }
 
-function readConsentFromCookie() {
+function readConsentFromCookie(): unknown {
   if (typeof document === 'undefined' || !document.cookie) return null;
   const match = document.cookie
     .split('; ')
-    .find(row => row.startsWith(`${CONSENT_COOKIE_NAME}=`));
+    .find((row) => row.startsWith(`${CONSENT_COOKIE_NAME}=`));
   if (!match) return null;
   try {
     const rawValue = decodeURIComponent(match.slice(CONSENT_COOKIE_NAME.length + 1));
@@ -46,7 +64,7 @@ function readConsentFromCookie() {
   }
 }
 
-function readConsentFromStorage() {
+function readConsentFromStorage(): unknown {
   if (typeof localStorage === 'undefined') return null;
   const raw = localStorage.getItem(CONSENT_STORAGE_KEY);
   if (!raw) return null;
@@ -57,16 +75,17 @@ function readConsentFromStorage() {
   }
 }
 
-function isValidConsentRecord(record) {
+function isValidConsentRecord(record: unknown): record is CookieConsentRecord {
   if (!record || typeof record !== 'object') return false;
-  if (record.version !== CONSENT_VERSION) return false;
-  if (record.necessary !== true) return false;
-  if (typeof record.preferences !== 'boolean' || typeof record.analytics !== 'boolean') return false;
-  if (typeof record.expiresAt !== 'number' || Date.now() >= record.expiresAt) return false;
+  const candidate = record as Record<string, unknown>;
+  if (candidate.version !== CONSENT_VERSION) return false;
+  if (candidate.necessary !== true) return false;
+  if (typeof candidate.preferences !== 'boolean' || typeof candidate.analytics !== 'boolean') return false;
+  if (typeof candidate.expiresAt !== 'number' || Date.now() >= candidate.expiresAt) return false;
   return true;
 }
 
-function writeConsentCookie(record) {
+function writeConsentCookie(record: CookieConsentRecord): void {
   if (typeof document === 'undefined') return;
   const remainingSeconds = Math.max(1, Math.floor((record.expiresAt - Date.now()) / 1000));
   const attrs = buildConsentCookieAttributes(remainingSeconds);
@@ -74,7 +93,7 @@ function writeConsentCookie(record) {
   document.cookie = `${CONSENT_COOKIE_NAME}=${encoded}; ${attrs}`;
 }
 
-function writeConsentStorage(record) {
+function writeConsentStorage(record: CookieConsentRecord): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(record));
@@ -86,10 +105,10 @@ function writeConsentStorage(record) {
 /**
  * Removes any non-essential first-party cookies when the user rejects optional cookies.
  */
-export function purgeOptionalCookies() {
+export function purgeOptionalCookies(): void {
   if (typeof document === 'undefined' || !document.cookie) return;
   const cookies = document.cookie.split('; ');
-  cookies.forEach(entry => {
+  cookies.forEach((entry) => {
     const eqIdx = entry.indexOf('=');
     const name = (eqIdx >= 0 ? entry.slice(0, eqIdx) : entry).trim();
     if (!name || name === CONSENT_COOKIE_NAME) return;
@@ -101,7 +120,7 @@ export function purgeOptionalCookies() {
  * Reads persisted cookie consent from first-party cookie or localStorage fallback.
  * Re-synchronizes both stores if one was cleared while the other remains valid.
  */
-export function getCookieConsent() {
+export function getCookieConsent(): CookieConsentRecord | null {
   const fromCookie = readConsentFromCookie();
   const fromStorage = readConsentFromStorage();
 
@@ -120,7 +139,6 @@ export function getCookieConsent() {
     return fromStorage;
   }
 
-  // Clean up any expired or corrupted entries
   if (fromCookie || fromStorage) {
     clearCookieConsent();
   }
@@ -130,16 +148,20 @@ export function getCookieConsent() {
 /**
  * Persists the user's cookie consent choice across refreshes and browser restarts.
  */
-export function saveCookieConsent({ preferences = true, analytics = false, status = 'custom' } = {}) {
+export function saveCookieConsent({
+  preferences = true,
+  analytics = false,
+  status = 'custom',
+}: SaveCookieConsentOptions = {}): CookieConsentRecord {
   const now = Date.now();
-  const record = {
+  const record: CookieConsentRecord = {
     version: CONSENT_VERSION,
     necessary: true,
     preferences: Boolean(preferences),
     analytics: Boolean(analytics),
     status,
     updatedAt: new Date(now).toISOString(),
-    expiresAt: now + CONSENT_MAX_AGE_SECONDS * 1000
+    expiresAt: now + CONSENT_MAX_AGE_SECONDS * 1000,
   };
 
   writeConsentCookie(record);
@@ -157,7 +179,7 @@ export function saveCookieConsent({ preferences = true, analytics = false, statu
   return record;
 }
 
-export function clearCookieConsent() {
+export function clearCookieConsent(): void {
   if (typeof document !== 'undefined') {
     document.cookie = `${CONSENT_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
   }
@@ -170,7 +192,7 @@ export function clearCookieConsent() {
 /**
  * Returns true only when the user has explicitly opted in to optional analytics.
  */
-export function hasAnalyticsConsent() {
+export function hasAnalyticsConsent(): boolean {
   return getCookieConsent()?.analytics === true;
 }
 
@@ -179,5 +201,5 @@ export const COOKIE_CONSENT_CONSTANTS = {
   CONSENT_STORAGE_KEY,
   CONSENT_CHANGE_EVENT,
   CONSENT_VERSION,
-  CONSENT_MAX_AGE_SECONDS
-};
+  CONSENT_MAX_AGE_SECONDS,
+} as const;

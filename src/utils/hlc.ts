@@ -1,5 +1,13 @@
 import { StorageRepository } from '../repositories/StorageRepository';
 
+export interface ParsedHlc {
+  ts: number;
+  cnt: number;
+  dev: string;
+}
+
+export type HlcInput = string | number | null | undefined;
+
 const DEVICE_ID_KEY = 'classroom_hub_device_id';
 const HLC_PATTERN = /^(\d{13,16}):(\d{1,6}):([a-zA-Z0-9_-]*)$/;
 
@@ -7,7 +15,7 @@ let lastTs = 0;
 let lastCnt = 0;
 let cachedDeviceId = '';
 
-function generateDeviceId() {
+function generateDeviceId(): string {
   try {
     if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
       const bytes = new Uint8Array(6);
@@ -25,7 +33,7 @@ function generateDeviceId() {
  * Returns a stable device identifier stored in the active scoped storage
  * (`localStorage` when Remember Me is enabled, `sessionStorage` in Public PC mode).
  */
-export function getDeviceId() {
+export function getDeviceId(): string {
   try {
     const store = StorageRepository.getScopedStorage();
     const stored = store.getItem(DEVICE_ID_KEY);
@@ -52,7 +60,7 @@ export function getDeviceId() {
  * Parses an HLC string (`001795958400000:0001:dev_a1b2`), an ISO timestamp string,
  * or a numeric epoch ms value into `{ ts, cnt, dev }`.
  */
-export function parseHlc(value) {
+export function parseHlc(value: HlcInput): ParsedHlc {
   if (value === null || value === undefined || value === '') {
     return { ts: 0, cnt: 0, dev: '' };
   }
@@ -67,7 +75,7 @@ export function parseHlc(value) {
     return {
       ts: Number(match[1]) || 0,
       cnt: Number(match[2]) || 0,
-      dev: match[3] || ''
+      dev: match[3] || '',
     };
   }
 
@@ -79,7 +87,7 @@ export function parseHlc(value) {
   return { ts: 0, cnt: 0, dev: '' };
 }
 
-export function formatHlc({ ts, cnt, dev }) {
+export function formatHlc({ ts, cnt, dev }: ParsedHlc): string {
   const safeTs = Math.max(0, Math.floor(Number(ts) || 0));
   const safeCnt = Math.max(0, Math.floor(Number(cnt) || 0));
   const safeDev = String(dev || '').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -89,7 +97,7 @@ export function formatHlc({ ts, cnt, dev }) {
 /**
  * Generates the next strictly monotonic Hybrid Logical Clock string for a local mutation.
  */
-export function nextHlc(nowMs = Date.now(), deviceIdOverride = '') {
+export function nextHlc(nowMs: number = Date.now(), deviceIdOverride: string = ''): string {
   const physical = Number.isFinite(nowMs) ? Math.floor(nowMs) : Date.now();
   if (physical > lastTs) {
     lastTs = physical;
@@ -105,7 +113,7 @@ export function nextHlc(nowMs = Date.now(), deviceIdOverride = '') {
  * Advances the local HLC upon observing a remote HLC or timestamp so subsequent local
  * mutations are causally ordered strictly after the received remote state, even under clock skew.
  */
-export function receiveHlc(remoteValue, nowMs = Date.now()) {
+export function receiveHlc(remoteValue: HlcInput, nowMs: number = Date.now()): string | null {
   const remote = parseHlc(remoteValue);
   if (remote.ts <= 0) return null;
 
@@ -132,7 +140,7 @@ export function receiveHlc(remoteValue, nowMs = Date.now()) {
  * Deterministic total-order comparator for HLC strings, legacy ISO timestamps, or numeric epoch ms.
  * Returns -1 if a < b, 0 if equal, 1 if a > b.
  */
-export function compareHlc(a, b) {
+export function compareHlc(a: HlcInput, b: HlcInput): -1 | 0 | 1 {
   const pa = parseHlc(a);
   const pb = parseHlc(b);
   if (pa.ts !== pb.ts) return pa.ts > pb.ts ? 1 : -1;
@@ -144,14 +152,14 @@ export function compareHlc(a, b) {
 /**
  * Extracts the physical epoch millisecond component from an HLC string, ISO string, or number.
  */
-export function hlcTimestampMs(value) {
+export function hlcTimestampMs(value: HlcInput): number {
   return parseHlc(value).ts;
 }
 
 /**
  * Resets in-memory HLC clock state (intended for deterministic unit tests).
  */
-export function resetHlcState(overrideDeviceId = '') {
+export function resetHlcState(overrideDeviceId: string = ''): void {
   lastTs = 0;
   lastCnt = 0;
   cachedDeviceId = overrideDeviceId;

@@ -5,7 +5,45 @@
  * while presenting a clean, tailored workspace for students from other institutions or personal accounts.
  */
 
-const KNOWN_UNIVERSITIES = [
+export type AccountType = 'kmutnb' | 'university' | 'personal';
+
+export interface LocalizedLabel {
+  th: string;
+  en: string;
+}
+
+export interface AccountFeatureFlags {
+  kmutnbIdDecoder: boolean;
+  scibaseExamLookup: boolean;
+  regImport: boolean;
+  regExtension: boolean;
+  academicGpa: boolean;
+}
+
+export interface AccountContext {
+  accountType: AccountType;
+  isKmutnb: boolean;
+  domain: string;
+  issuerCode: string;
+  institutionName: LocalizedLabel;
+  workspaceLabel: LocalizedLabel;
+  features: AccountFeatureFlags;
+}
+
+export interface AccountProfileHint {
+  email?: string;
+  institution?: string;
+}
+
+interface KnownUniversity {
+  match: string[];
+  accountType: Exclude<AccountType, 'personal'>;
+  issuerCode: string;
+  name: LocalizedLabel;
+  workspaceLabel: LocalizedLabel;
+}
+
+const KNOWN_UNIVERSITIES: KnownUniversity[] = [
   {
     match: ['kmutnb.ac.th'],
     accountType: 'kmutnb',
@@ -190,14 +228,14 @@ const KNOWN_UNIVERSITIES = [
   },
 ];
 
-export function extractEmailDomain(email = '') {
+export function extractEmailDomain(email: string = ''): string {
   const clean = String(email || '').trim().toLowerCase();
   const atIdx = clean.lastIndexOf('@');
   if (atIdx <= 0 || atIdx === clean.length - 1) return '';
   return clean.slice(atIdx + 1);
 }
 
-function matchesDomainSuffix(domain, rootDomain) {
+function matchesDomainSuffix(domain: string, rootDomain: string): boolean {
   if (!domain || !rootDomain) return false;
   return domain === rootDomain || domain.endsWith(`.${rootDomain}`);
 }
@@ -206,14 +244,13 @@ function matchesDomainSuffix(domain, rootDomain) {
  * Strictly checks whether an email belongs to KMUTNB (`@kmutnb.ac.th` or `@*.kmutnb.ac.th`).
  * Rejects spoofed domains such as `evil-kmutnb.ac.th` or `kmutnb.ac.th.attacker.com`.
  */
-export function isKmutnbEmail(email = '') {
+export function isKmutnbEmail(email: string = ''): boolean {
   const domain = extractEmailDomain(email);
   return matchesDomainSuffix(domain, 'kmutnb.ac.th');
 }
 
-function deriveGenericAcademicIssuer(domain) {
+function deriveGenericAcademicIssuer(domain: string): string | null {
   if (!domain) return null;
-  // Match *.ac.th, *.ac.*, *.edu, *.edu.*
   const acMatch = domain.match(/(?:^|\.)([a-z0-9-]+)\.ac\.[a-z]{2,}$/i);
   if (acMatch) {
     return acMatch[1].toUpperCase();
@@ -228,7 +265,10 @@ function deriveGenericAcademicIssuer(domain) {
 /**
  * Resolves the full account mode, branding labels, and feature flags for an email + optional profile.
  */
-export function resolveAccountContext(email = '', profile = null) {
+export function resolveAccountContext(
+  email: string = '',
+  profile: AccountProfileHint | null = null
+): AccountContext {
   const domain = extractEmailDomain(email || profile?.email || '');
   const customInstitution = String(profile?.institution || '').trim();
 
@@ -238,7 +278,7 @@ export function resolveAccountContext(email = '', profile = null) {
 
   if (known) {
     const isKmutnb = known.accountType === 'kmutnb';
-    const institutionName = customInstitution && !isKmutnb
+    const institutionName: LocalizedLabel = customInstitution && !isKmutnb
       ? { th: customInstitution, en: customInstitution }
       : known.name;
 
