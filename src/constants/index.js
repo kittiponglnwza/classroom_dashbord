@@ -41,6 +41,7 @@ export const API_SCOPES = [
   'https://www.googleapis.com/auth/classroom.topics.readonly',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/drive.appdata',
+  'https://www.googleapis.com/auth/drive.readonly',
   'openid', 'email', 'profile'
 ];
 

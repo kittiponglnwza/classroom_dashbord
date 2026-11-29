@@ -274,4 +274,56 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     expect(sentBody.context.assignments[0].attachments[0].name).toBe('Sprint1_Template.pdf');
     expect(sentBody.context.resources[0].attachments[0].name).toBe('Scrum_2026.pdf');
   });
+
+  it('picks a Google Classroom attachment directly from the Classroom file picker and sends driveFiles to /api/gemini', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          reply: 'ในไฟล์ Sprint1_Template.pdf ให้เขียน User Stories 5 ข้อครับ',
+          interactionId: 'inter_cfile_1',
+          model: 'gemini-3.5-flash-lite',
+          fetchedRemoteFiles: ['Sprint1_Template.pdf'],
+          drivePermissionWarning: true,
+        }),
+    });
+    globalThis.fetch = fetchMock;
+
+    mockUiValue.visibleAssignments[0].attachments = [
+      {
+        name: 'Sprint1_Template.pdf',
+        size: 'Google Drive File',
+        link: 'https://drive.google.com/file/d/1SprintTemplateDriveId12345/view',
+      },
+    ];
+
+    renderWithLayout('th');
+    fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
+
+    const pickerBtn = screen.getByTestId('assistant-classroom-files-btn');
+    fireEvent.click(pickerBtn);
+
+    const pickerMenu = screen.getByTestId('classroom-files-picker');
+    expect(pickerMenu).toHaveTextContent('Sprint1_Template.pdf');
+
+    fireEvent.click(screen.getByRole('button', { name: /Sprint1_Template\.pdf/ }));
+
+    expect(screen.getByTestId('pending-attachments-tray')).toHaveTextContent('Sprint1_Template.pdf');
+
+    fireEvent.click(screen.getByRole('button', { name: 'ส่งข้อความ' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/ในไฟล์ Sprint1_Template\.pdf ให้เขียน User Stories 5 ข้อครับ/)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/อ่านจากไฟล์: Sprint1_Template\.pdf/)).toBeInTheDocument();
+    expect(screen.getByTestId('drive-reconnect-banner')).toBeInTheDocument();
+
+    const [, opts] = fetchMock.mock.calls[0];
+    const sentBody = JSON.parse(opts.body);
+    expect(sentBody.driveFiles).toHaveLength(1);
+    expect(sentBody.driveFiles[0].name).toBe('Sprint1_Template.pdf');
+    expect(sentBody.driveFiles[0].driveFileId).toBe('1SprintTemplateDriveId12345');
+  });
 });

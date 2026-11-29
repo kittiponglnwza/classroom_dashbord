@@ -2,6 +2,7 @@ import { Result, ApiError, NetworkError } from '../../utils/result';
 import { getToken } from '../../utils/storage';
 import { httpClient } from '../../utils/httpClient';
 import { parseLocalDateInput } from '../../utils/dateUtils';
+import { extractDriveFileId } from '../ClassroomService';
 
 const GEMINI_ENDPOINT = '/api/gemini';
 const REQUEST_TIMEOUT_MS = 45000;
@@ -26,11 +27,16 @@ const mapAttachmentsSnapshot = (rawList, maxItems = 6) => {
   if (!Array.isArray(rawList)) return [];
   return rawList
     .slice(0, maxItems)
-    .map((att) => ({
-      name: stripText(att?.name, 100),
-      type: stripText(att?.size || att?.type, 40),
-      link: stripText(att?.link || att?.url, 200),
-    }))
+    .map((att) => {
+      const link = stripText(att?.link || att?.url, 240);
+      const driveFileId = stripText(att?.driveFileId || extractDriveFileId(link), 128);
+      return {
+        name: stripText(att?.name, 100),
+        type: stripText(att?.size || att?.type, 40),
+        link,
+        ...(driveFileId ? { driveFileId } : {}),
+      };
+    })
     .filter((att) => att.name);
 };
 
@@ -162,6 +168,7 @@ const createCodedApiError = (message, status, code = '') => {
 export const sendGeminiMessage = async ({
   message = '',
   files = [],
+  driveFiles = [],
   previousInteractionId = null,
   context = {},
   signal,
@@ -177,7 +184,24 @@ export const sendGeminiMessage = async ({
         }))
     : [];
 
-  if (!cleanMessage && safeFiles.length === 0) {
+  const safeDriveFiles = Array.isArray(driveFiles)
+    ? driveFiles
+        .filter((df) => df && (df.driveFileId || df.link))
+        .slice(0, 3)
+        .map((df) => {
+          const link = stripText(df.link, 240);
+          const driveFileId = stripText(df.driveFileId || extractDriveFileId(link), 128);
+          return {
+            name: stripText(df.name || 'Classroom File', 120),
+            link,
+            ...(driveFileId ? { driveFileId } : {}),
+            ...(df.course ? { course: stripText(df.course, 100) } : {}),
+            ...(df.sourceTitle ? { sourceTitle: stripText(df.sourceTitle, 140) } : {}),
+          };
+        })
+    : [];
+
+  if (!cleanMessage && safeFiles.length === 0 && safeDriveFiles.length === 0) {
     return Result.fail(createCodedApiError('Message or file attachment is required.', 400, 'EMPTY_MESSAGE'));
   }
 
@@ -203,6 +227,7 @@ export const sendGeminiMessage = async ({
     const payload = JSON.stringify({
       message: cleanMessage,
       ...(safeFiles.length > 0 ? { files: safeFiles } : {}),
+      ...(safeDriveFiles.length > 0 ? { driveFiles: safeDriveFiles } : {}),
       ...(previousInteractionId ? { previousInteractionId } : {}),
       context,
     });
@@ -270,6 +295,8 @@ export const sendGeminiMessage = async ({
       interactionId: body.interactionId || null,
       model: body.model || null,
       remainingDaily: typeof body.remainingDaily === 'number' ? body.remainingDaily : null,
+      drivePermissionWarning: Boolean(body.drivePermissionWarning),
+      fetchedRemoteFiles: Array.isArray(body.fetchedRemoteFiles) ? body.fetchedRemoteFiles : [],
     });
   } catch (error) {
     if (error?.name === 'AbortError' && !timedOut) {

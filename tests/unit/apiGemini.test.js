@@ -385,4 +385,136 @@ describe('Vercel Serverless /api/gemini endpoint', () => {
       },
     ]);
   });
+
+  it('fetches Google Drive PDF & Google Docs attachments directly from links or Classroom assignments using user OAuth token', async () => {
+    const pdfBytes = Buffer.from('%PDF-1.4 drive content', 'utf8');
+    const fetchImpl = vi.fn(async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('oauth2.googleapis.com/tokeninfo')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            aud: CLIENT_ID,
+            email: 's6601012610012@email.kmutnb.ac.th',
+            expires_in: '3599',
+          }),
+        };
+      }
+      if (urlStr.includes('googleapis.com/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz?fields=')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: '1AbCdEfGhIjKlMnOpQrStUvWxYz',
+            name: 'Lab3_Worksheet.doc',
+            mimeType: 'application/vnd.google-apps.document',
+          }),
+        };
+      }
+      if (urlStr.includes('googleapis.com/drive/v3/files/1AbCdEfGhIjKlMnOpQrStUvWxYz/export?mimeType=application/pdf')) {
+        return {
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => pdfBytes,
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    const interactionsCreate = vi.fn(async () => ({
+      id: 'inter_drive_link_1',
+      output_text: 'อ่านใบงาน Lab3_Worksheet จาก Google Docs เรียบร้อยครับ',
+    }));
+
+    const handler = createGeminiHandler({
+      fetchImpl,
+      env: { GEMINI_API_KEY: 'test-key', VITE_GOOGLE_CLIENT_ID: CLIENT_ID },
+      createGenAIClient: () => ({
+        interactions: { create: interactionsCreate },
+      }),
+    });
+
+    const res = createMockRes();
+    await handler(
+      createReq({
+        body: {
+          message: 'ช่วยอ่านโจทย์จากลิงก์นี้ให้หน่อย https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz/edit',
+          context: { lang: 'th' },
+        },
+      }),
+      res
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.reply).toContain('Lab3_Worksheet');
+    expect(res.body.fetchedRemoteFiles).toEqual(['Lab3_Worksheet.doc']);
+
+    const callArg = interactionsCreate.mock.calls[0][0];
+    expect(Array.isArray(callArg.input)).toBe(true);
+    expect(callArg.input[0].content[0]).toEqual({
+      type: 'document',
+      mime_type: 'application/pdf',
+      data: pdfBytes.toString('base64'),
+    });
+  });
+
+  it('flags drivePermissionWarning when Google Drive API returns 403 insufficient scope', async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('oauth2.googleapis.com/tokeninfo')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            aud: CLIENT_ID,
+            email: 's6601012610012@email.kmutnb.ac.th',
+            expires_in: '3599',
+          }),
+        };
+      }
+      if (urlStr.includes('googleapis.com/drive/v3/files/1RestrictedDriveFileId999')) {
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({ error: { status: 'PERMISSION_DENIED' } }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    const interactionsCreate = vi.fn(async () => ({
+      id: 'inter_drive_403',
+      output_text: 'กรุณากดเชื่อมต่อสิทธิ์ Google Drive ใหม่ 1 ครั้งครับ',
+    }));
+
+    const handler = createGeminiHandler({
+      fetchImpl,
+      env: { GEMINI_API_KEY: 'test-key', VITE_GOOGLE_CLIENT_ID: CLIENT_ID },
+      createGenAIClient: () => ({
+        interactions: { create: interactionsCreate },
+      }),
+    });
+
+    const res = createMockRes();
+    await handler(
+      createReq({
+        body: {
+          message: 'อ่านไฟล์นี้ให้ที',
+          driveFiles: [
+            {
+              name: 'Secret_Sheet.pdf',
+              link: 'https://drive.google.com/file/d/1RestrictedDriveFileId999/view',
+            },
+          ],
+          context: { lang: 'th' },
+        },
+      }),
+      res
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.drivePermissionWarning).toBe(true);
+    expect(interactionsCreate.mock.calls[0][0].system_instruction).toContain('FILE / LINK ACCESS DIAGNOSTICS');
+  });
 });

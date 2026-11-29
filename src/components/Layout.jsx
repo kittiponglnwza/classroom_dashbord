@@ -37,6 +37,14 @@ export default function Layout({ children }) {
     onClose: () => setMobileMenuOpen(false),
   });
 
+  useEffect(() => {
+    const handleOpenAssistantEvent = () => {
+      setAssistantOpen(true);
+    };
+    window.addEventListener('classroom_hub_open_assistant', handleOpenAssistantEvent);
+    return () => window.removeEventListener('classroom_hub_open_assistant', handleOpenAssistantEvent);
+  }, []);
+
   return (
     <div className="flex h-screen h-dvh w-full overflow-hidden bg-[var(--app-bg)] text-[var(--text-primary)]">
       <a

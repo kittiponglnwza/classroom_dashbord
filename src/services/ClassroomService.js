@@ -12,6 +12,33 @@ const isHostMatch = (url, allowedHosts) => {
   }
 };
 
+export const extractDriveFileId = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    const isDriveOrDocs =
+      host === 'drive.google.com' ||
+      host.endsWith('.drive.google.com') ||
+      host === 'docs.google.com' ||
+      host.endsWith('.docs.google.com');
+    if (!isDriveOrDocs) return '';
+
+    const pathMatch = parsed.pathname.match(
+      /\/(?:file|document|presentation|spreadsheets|drawings)\/d\/([A-Za-z0-9_-]{10,128})/
+    );
+    if (pathMatch?.[1]) return pathMatch[1];
+
+    const queryId = parsed.searchParams.get('id');
+    if (queryId && /^[A-Za-z0-9_-]{10,128}$/.test(queryId)) {
+      return queryId;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+};
+
 export class ClassroomService {
   /**
    * Fetch and format user profile
@@ -50,11 +77,13 @@ export class ClassroomService {
       let name = '';
       let rawLink = '';
       let size = '';
+      let rawDriveId = '';
 
       if (mat.driveFile?.driveFile) {
         name = mat.driveFile.driveFile.title || 'Google Drive File';
         rawLink = mat.driveFile.driveFile.alternateLink;
         size = 'Google Drive File';
+        rawDriveId = String(mat.driveFile.driveFile.id || '').trim();
       } else if (mat.link) {
         name = mat.link.title || 'Attachment Link';
         rawLink = mat.link.url;
@@ -70,8 +99,14 @@ export class ClassroomService {
       }
 
       const safeLink = sanitizeExternalUrl(rawLink);
+      const driveFileId = rawDriveId || extractDriveFileId(safeLink);
       if (safeLink && !seenLinks.has(safeLink.toLowerCase())) {
-        attachments.push({ name, link: safeLink, size });
+        attachments.push({
+          name,
+          link: safeLink,
+          size,
+          ...(driveFileId ? { driveFileId } : {})
+        });
         seenLinks.add(safeLink.toLowerCase());
       }
     });
@@ -95,8 +130,14 @@ export class ClassroomService {
             name = 'YouTube Video';
             size = 'Video';
           }
-          
-          attachments.push({ name, link: safeUrl, size });
+
+          const driveFileId = extractDriveFileId(safeUrl);
+          attachments.push({
+            name,
+            link: safeUrl,
+            size,
+            ...(driveFileId ? { driveFileId } : {})
+          });
           seenLinks.add(lowerUrl);
         }
       });

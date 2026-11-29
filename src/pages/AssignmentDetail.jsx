@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, useId } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   ArrowLeft, Calendar, Paperclip, FileText, Clock,
-  FileCode, Award, BookOpen, ExternalLink, Check, Trash2, Edit2, X
+  FileCode, Award, BookOpen, ExternalLink, Check, Trash2, Edit2, X, MessageCircle
 } from 'lucide-react';
+import { extractDriveFileId } from '../services/ClassroomService';
 import { t } from '../utils/i18n';
 import { getCourseBadgeColor } from '../utils/colors';
 import { calculateDueState, parseLocalDateInput } from '../utils/dateUtils';
@@ -533,16 +534,42 @@ export default function AssignmentDetail() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {attachments.map((file, i) => {
                     const safeAttachmentLink = sanitizeExternalUrl(file.link);
+                    const resolvedDriveId = file.driveFileId || extractDriveFileId(safeAttachmentLink);
+                    const canAskAi = Boolean(resolvedDriveId || safeAttachmentLink);
+
+                    const handleAskAiReadFile = () => {
+                      if (typeof window === 'undefined') return;
+                      window.dispatchEvent(
+                        new CustomEvent('classroom_hub_open_assistant', {
+                          detail: {
+                            prompt:
+                              lang === 'en'
+                                ? `Please read "${file.name}" from assignment "${title}" and summarize what I need to do.`
+                                : `ช่วยอ่านไฟล์ "${file.name}" ของงาน "${title}" แล้วสรุปโจทย์หรือสิ่งที่ต้องทำให้หน่อย`,
+                            driveFile: {
+                              name: file.name,
+                              link: safeAttachmentLink || '',
+                              driveFileId: resolvedDriveId || '',
+                              course,
+                              sourceTitle: title,
+                            },
+                          },
+                        })
+                      );
+                    };
+
                     if (safeAttachmentLink) {
                       return (
-                        <a
+                        <div
                           key={i}
-                          href={safeAttachmentLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="bg-[var(--app-bg)] hover:bg-[var(--surface-hover)] border border-[var(--border)] rounded-xl p-3.5 flex items-center justify-between gap-3 transition-colors group"
+                          className="bg-[var(--app-bg)] hover:bg-[var(--surface-hover)] border border-[var(--border)] rounded-xl p-3.5 flex items-center justify-between gap-2.5 transition-colors group"
                         >
-                          <div className="flex items-center gap-3 overflow-hidden">
+                          <a
+                            href={safeAttachmentLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-3 overflow-hidden flex-1 min-w-0"
+                          >
                             <FileCode size={16} strokeWidth={1.5} className="text-[var(--primary-bright)] shrink-0" />
                             <div className="text-left overflow-hidden">
                               <p className="text-xs font-medium text-[var(--text-primary)] truncate group-hover:text-[var(--primary-bright)] transition-colors">
@@ -550,11 +577,34 @@ export default function AssignmentDetail() {
                               </p>
                               <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">{file.size}</p>
                             </div>
+                          </a>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {canAskAi && (
+                              <button
+                                type="button"
+                                data-testid={`ask-ai-attachment-${i}`}
+                                onClick={handleAskAiReadFile}
+                                title={
+                                  lang === 'en'
+                                    ? 'Ask Study Assistant to read and summarize this file'
+                                    : 'ให้ผู้ช่วย AI เปิดอ่านและสรุปไฟล์นี้โดยตรง'
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-white bg-[#0084FF] hover:bg-[#0073E6] px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <MessageCircle size={12} strokeWidth={1.75} />
+                                <span>{lang === 'en' ? 'Ask AI' : 'ให้ AI อ่าน'}</span>
+                              </button>
+                            )}
+                            <a
+                              href={safeAttachmentLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-medium text-[var(--primary-bright)] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] px-2.5 py-1 rounded-lg shrink-0 transition-colors"
+                            >
+                              {t('downloadBtn', lang)}
+                            </a>
                           </div>
-                          <span className="text-[11px] font-medium text-[var(--primary-bright)] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1 rounded-lg shrink-0">
-                            {t('downloadBtn', lang)}
-                          </span>
-                        </a>
+                        </div>
                       );
                     }
                     return (
