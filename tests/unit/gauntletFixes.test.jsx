@@ -748,7 +748,10 @@ describe('Gauntlet Regression Protections', () => {
         discordEnabled: true,
         discordWebhookUrl: validWebhook,
         dueToday: true,
-        newPosts: true
+        newPosts: true,
+        sundayDigest: false,
+        morningBriefingEnabled: false,
+        dailyDigestEnabled: false
       }, email);
 
       const emailSpy = vi.spyOn(GoogleRepository, 'sendEmail').mockResolvedValue({});

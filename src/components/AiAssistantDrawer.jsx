@@ -281,7 +281,7 @@ function FormattedAssistantReply({ content }) {
   flushList();
 
   return (
-    <div className="space-y-2 text-[13px] leading-[1.52] text-[#EEF0F5] min-w-0 break-words [overflow-wrap:anywhere]">
+    <div className="space-y-2 text-[13.5px] leading-[1.48] text-[#EEF0F5] min-w-0 break-words [overflow-wrap:anywhere]">
       {blocks.map((block) => {
         if (block.type === 'heading') {
           return (
@@ -1031,49 +1031,49 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       {inRouter && <RoutePathWatcher onRouteChange={setCurrentRoute} />}
       <section
         role="dialog"
-      aria-modal="false"
-      aria-label={lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
-      data-expanded={isExpanded ? 'true' : 'false'}
-      className={`fixed z-50 bg-[#12151E] sm:rounded-2xl sm:border sm:border-[var(--border-strong)] sm:shadow-[0_16px_48px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden animate-fade-in transition-[width,height,bottom,right] duration-200 ${
-        isExpanded
-          ? 'inset-0 sm:inset-y-3 sm:right-3 sm:left-auto w-full h-dvh sm:w-[560px] lg:w-[640px] sm:h-[calc(100dvh-1.5rem)]'
-          : 'inset-0 sm:inset-auto sm:bottom-4 sm:right-5 w-full h-dvh sm:w-[400px] sm:h-[580px] sm:max-h-[calc(100dvh-2rem)]'
-      }`}
-    >
-      {/* Top Chat Header */}
-      <header className="h-12 px-3 border-b border-white/[0.08] bg-[#161A24] flex items-center justify-between gap-2 shrink-0">
+        aria-modal="false"
+        aria-label={lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
+        data-expanded={isExpanded ? 'true' : 'false'}
+        className={`fixed z-50 bg-[#12151E] sm:rounded-2xl sm:border sm:border-[var(--border-strong)] sm:shadow-[0_16px_48px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden animate-fade-in transition-[width,height,bottom,right] duration-200 ${
+          isExpanded
+            ? 'inset-0 sm:inset-y-3 sm:right-3 sm:left-auto w-full h-dvh sm:w-[560px] lg:w-[640px] sm:h-[calc(100dvh-1.5rem)]'
+            : 'inset-0 sm:inset-auto sm:bottom-4 sm:right-6 w-full h-dvh sm:w-[380px] sm:h-[560px] sm:max-h-[calc(100dvh-2rem)]'
+        }`}
+      >
+      {/* IG DM / Messenger Top Chat Header */}
+      <header className="h-14 px-3 border-b border-white/[0.08] bg-[#161A24] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={handleCloseDrawer}
             aria-label={lang === 'en' ? 'Back' : 'ย้อนกลับ'}
-            className="sm:hidden w-8 h-8 -ml-1 rounded-full hover:bg-white/10 flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
+            className="sm:hidden w-9 h-9 -ml-1 rounded-full hover:bg-white/10 flex items-center justify-center text-[var(--text-primary)] cursor-pointer shrink-0"
           >
             <ChevronLeft size={20} strokeWidth={1.75} />
           </button>
 
-          <AssistantAvatar size="sm" showStatus />
+          <AssistantAvatar size="md" showStatus />
 
           <div className="min-w-0">
-            <h2 className="text-[13px] font-medium text-white truncate leading-tight">
+            <h2 className="text-[13.5px] font-medium text-white truncate leading-snug">
               {lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
             </h2>
-            <p className="text-[10.5px] font-mono tabular-nums text-[var(--text-muted)] truncate leading-tight">
+            <p className="text-[11px] font-mono tabular-nums text-[var(--text-muted)] truncate leading-snug">
               {summaryStatsText}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {messages.length > 0 && (
             <button
               type="button"
               onClick={handleResetChat}
               title={lang === 'en' ? 'Reset chat' : 'ล้างแชทเริ่มใหม่'}
               aria-label={lang === 'en' ? 'New conversation' : 'เริ่มบทสนทนาใหม่'}
-              className="w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+              className="w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
             >
-              <RotateCcw size={14} strokeWidth={1.75} />
+              <RotateCcw size={15} strokeWidth={1.75} />
             </button>
           )}
 
@@ -1099,9 +1099,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                   ? 'Expand to side panel'
                   : 'ขยายเป็นแผงด้านข้าง'
             }
-            className="hidden sm:flex w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+            className="hidden sm:flex w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
           >
-            {isExpanded ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+            {isExpanded ? <Minimize2 size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}
           </button>
 
           <button
@@ -1109,9 +1109,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
             onClick={() => setIsMinimized(true)}
             title={lang === 'en' ? 'Minimize' : 'ย่อหน้าต่างแชท'}
             aria-label={lang === 'en' ? 'Minimize chat' : 'ย่อหน้าต่างแชท'}
-            className="hidden sm:flex w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+            className="hidden sm:flex w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
           >
-            <Minus size={15} strokeWidth={1.75} />
+            <Minus size={16} strokeWidth={1.75} />
           </button>
 
           <button
@@ -1119,31 +1119,29 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
             onClick={handleCloseDrawer}
             title={lang === 'en' ? 'Close' : 'ปิดแชท'}
             aria-label={lang === 'en' ? 'Close Study Assistant' : 'ปิดผู้ช่วยการเรียน'}
-            className="w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
+            className="w-8 h-8 rounded-full hover:bg-white/10 text-[var(--text-secondary)] hover:text-white flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084FF]"
           >
-            <X size={16} strokeWidth={1.75} />
+            <X size={17} strokeWidth={1.75} />
           </button>
         </div>
       </header>
 
-      {/* Thread Stream */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-3">
-        {/* Intro Header (shown only before first message to maximize reading space) */}
-        {messages.length === 0 && (
-          <div className="flex flex-col items-center text-center pt-2 pb-2 px-3 space-y-2">
-            <AssistantAvatar size="lg" showStatus />
-            <div className="space-y-0.5">
-              <h3 className="text-[15px] font-medium text-white">
-                {lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
-              </h3>
-              <p className="text-[11.5px] text-[var(--text-muted)]">
-                {lang === 'en'
-                  ? 'Classroom Hub · Reads tasks, schedules & attached PDFs/images'
-                  : 'Classroom Hub · รู้ข้อมูลงานค้าง และอ่านรูปโจทย์/ไฟล์ PDF ที่ส่งในแชทได้'}
-              </p>
-            </div>
+      {/* IG DM / Messenger Thread Stream */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3.5 py-4 space-y-3">
+        {/* IG Direct Profile Intro Header */}
+        <div className="flex flex-col items-center text-center pt-2 pb-3 px-3 space-y-2">
+          <AssistantAvatar size="lg" showStatus />
+          <div className="space-y-0.5">
+            <h3 className="text-[15px] font-medium text-white">
+              {lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
+            </h3>
+            <p className="text-[11.5px] text-[var(--text-muted)]">
+              {lang === 'en'
+                ? 'Classroom Hub · Reads tasks, schedules & attached PDFs/images'
+                : 'Classroom Hub · รู้ข้อมูลงานค้าง และอ่านรูปโจทย์/ไฟล์ PDF ที่ส่งในแชทได้'}
+            </p>
           </div>
-        )}
+        </div>
 
         {!isLoggedIn && (
           <div className="mx-1 rounded-2xl bg-[#1D2230] border border-white/[0.08] p-3.5 flex items-center justify-between gap-3">
@@ -1232,14 +1230,14 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
 
                     {msg.content && (
                       <div
-                        className={`max-w-[88%] px-3 py-1.5 bg-[#0084FF] text-white text-[13px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${userRadius}`}
+                        className={`max-w-[78%] px-3.5 py-2 bg-[#0084FF] text-white text-[13.5px] leading-[1.45] whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${userRadius}`}
                       >
                         {msg.content}
                       </div>
                     )}
 
                     {msg.id === lastMessage?.id && !isLoading && (
-                      <span className="text-[10px] text-[var(--text-muted)] mt-0.5 pr-1 select-none">
+                      <span className="text-[10.5px] text-[var(--text-muted)] mt-0.5 pr-1 select-none">
                         {lang === 'en' ? 'Sent' : 'ส่งแล้ว'}
                         {msg.createdAt ? ` · ${formatChatTime(msg.createdAt, lang)}` : ''}
                       </span>
@@ -1247,6 +1245,13 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                   </div>
                 );
               }
+
+              const assistantRadius =
+                !isFirstInGroup && !isLastInGroup
+                  ? 'rounded-[20px] rounded-tl-[5px] rounded-bl-[5px]'
+                  : !isFirstInGroup && isLastInGroup
+                    ? 'rounded-[20px] rounded-tl-[5px] rounded-bl-[6px]'
+                    : 'rounded-[20px] rounded-bl-[5px]';
 
               const isCopied = copiedMsgId === msg.id;
               const isSavedNote = savedNoteMsgId === msg.id;
@@ -1265,96 +1270,106 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
               return (
                 <div
                   key={msg.id}
-                  className={`w-full min-w-0 flex flex-col items-start ${isFirstInGroup && idx > 0 ? 'pt-2' : ''}`}
+                  className={`flex items-end gap-2 min-w-0 ${isFirstInGroup && idx > 0 ? 'pt-2' : ''}`}
                 >
-                  <div className="w-full min-w-0 px-3.5 py-2.5 bg-[#1B202D] border border-white/[0.08] rounded-2xl overflow-hidden">
-                    {Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 && (
-                      <div className="mb-2 pb-1.5 border-b border-white/[0.08] flex items-center gap-1.5 min-w-0 text-[11px] text-[#7CC4FA]">
-                        <FileText size={12} strokeWidth={1.75} className="shrink-0" />
-                        <span
-                          className="truncate min-w-0 flex-1"
-                          title={msg.fetchedFiles.join(', ')}
-                        >
-                          {lang === 'en' ? 'Read from: ' : 'อ่านจากไฟล์: '}
-                          {msg.fetchedFiles.join(', ')}
+                  {isLastInGroup && !isLoading ? (
+                    <AssistantAvatar size="sm" />
+                  ) : (
+                    <div className="w-7 shrink-0" aria-hidden="true" />
+                  )}
+
+                  <div className="flex-1 min-w-0 max-w-[84%] flex flex-col items-start">
+                    <div
+                      className={`max-w-full min-w-0 px-3.5 py-2.5 bg-[#222736] border border-white/[0.07] break-words [overflow-wrap:anywhere] overflow-hidden ${assistantRadius}`}
+                    >
+                      {Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0 && (
+                        <div className="mb-2 pb-1.5 border-b border-white/[0.08] flex items-center gap-1.5 min-w-0 max-w-full text-[11px] text-[#7CC4FA]">
+                          <FileText size={12} strokeWidth={1.75} className="shrink-0" />
+                          <span
+                            className="truncate min-w-0 flex-1"
+                            title={msg.fetchedFiles.join(', ')}
+                          >
+                            {lang === 'en' ? 'Read from: ' : 'อ่านจากไฟล์: '}
+                            {msg.fetchedFiles.join(', ')}
+                          </span>
+                        </div>
+                      )}
+                      <FormattedAssistantReply content={msg.content} />
+                    </div>
+
+                    {/* Subtle IG DM Footer: Timestamp + Copy + Save to Course/Assignment Note */}
+                    <div className="mt-1 pl-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 max-w-full">
+                      {isLastInGroup && msg.createdAt && (
+                        <span className="text-[10.5px] text-[var(--text-muted)] select-none">
+                          {formatChatTime(msg.createdAt, lang)}
                         </span>
-                      </div>
-                    )}
-                    <FormattedAssistantReply content={msg.content} />
+                      )}
 
-                    {/* Compact Reply Action Bar: Timestamp + Copy + Save to Course/Assignment Note */}
-                    <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono text-[var(--text-muted)] select-none">
-                        {msg.createdAt ? formatChatTime(msg.createdAt, lang) : ''}
-                      </span>
+                      <button
+                        type="button"
+                        data-testid={`assistant-copy-${msg.id}`}
+                        onClick={() => handleCopyReply(msg.id, msg.content)}
+                        className={`inline-flex items-center gap-1 text-[10.5px] font-medium transition-colors cursor-pointer ${
+                          isCopied
+                            ? 'text-emerald-400'
+                            : 'text-[var(--text-muted)] hover:text-white'
+                        }`}
+                      >
+                        {isCopied ? <Check size={11} strokeWidth={2} /> : <Copy size={11} strokeWidth={1.75} />}
+                        <span>
+                          {isCopied
+                            ? lang === 'en'
+                              ? 'Copied'
+                              : 'คัดลอกแล้ว'
+                            : lang === 'en'
+                              ? 'Copy'
+                              : 'คัดลอก'}
+                        </span>
+                      </button>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      {canSaveNote && (
                         <button
                           type="button"
-                          data-testid={`assistant-copy-${msg.id}`}
-                          onClick={() => handleCopyReply(msg.id, msg.content)}
-                          className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                            isCopied
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.07]'
+                          data-testid={`assistant-save-note-${msg.id}`}
+                          onClick={() => handleTriggerSaveNote(msg)}
+                          className={`inline-flex items-center gap-1 text-[10.5px] font-medium transition-colors cursor-pointer ${
+                            isSavedNote
+                              ? 'text-emerald-400'
+                              : isNotePickerOpen
+                                ? 'text-[#7CC4FA]'
+                                : 'text-[var(--text-muted)] hover:text-white'
                           }`}
                         >
-                          {isCopied ? <Check size={12} strokeWidth={2} /> : <Copy size={12} strokeWidth={1.75} />}
+                          {isSavedNote ? (
+                            <Check size={11} strokeWidth={2} />
+                          ) : (
+                            <BookmarkPlus size={11} strokeWidth={1.75} />
+                          )}
                           <span>
-                            {isCopied
+                            {isSavedNote
                               ? lang === 'en'
-                                ? 'Copied'
-                                : 'คัดลอกแล้ว'
-                              : lang === 'en'
-                                ? 'Copy'
-                                : 'คัดลอก'}
+                                ? 'Saved'
+                                : 'บันทึกแล้ว'
+                              : hasDirectAssign
+                                ? lang === 'en'
+                                  ? 'Save to Task'
+                                  : 'เซฟลงโน้ตงานนี้'
+                                : directCourse
+                                  ? lang === 'en'
+                                    ? 'Save to Course'
+                                    : 'เซฟลงโน้ตวิชานี้'
+                                  : lang === 'en'
+                                    ? 'Save to Note'
+                                    : 'เซฟลงโน้ต'}
                           </span>
                         </button>
-
-                        {canSaveNote && (
-                          <button
-                            type="button"
-                            data-testid={`assistant-save-note-${msg.id}`}
-                            onClick={() => handleTriggerSaveNote(msg)}
-                            className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                              isSavedNote
-                                ? 'bg-emerald-500/15 text-emerald-400'
-                                : isNotePickerOpen
-                                  ? 'bg-[#0084FF]/20 text-[#7CC4FA]'
-                                  : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.07]'
-                            }`}
-                          >
-                            {isSavedNote ? (
-                              <Check size={12} strokeWidth={2} />
-                            ) : (
-                              <BookmarkPlus size={12} strokeWidth={1.75} />
-                            )}
-                            <span>
-                              {isSavedNote
-                                ? lang === 'en'
-                                  ? 'Saved'
-                                  : 'บันทึกแล้ว'
-                                : hasDirectAssign
-                                  ? lang === 'en'
-                                    ? 'Save to Task'
-                                    : 'เซฟลงโน้ตงานนี้'
-                                  : directCourse
-                                    ? lang === 'en'
-                                      ? 'Save to Course'
-                                      : 'เซฟลงโน้ตวิชานี้'
-                                    : lang === 'en'
-                                      ? 'Save to Note'
-                                      : 'เซฟลงโน้ต'}
-                            </span>
-                          </button>
-                        )}
-                      </div>
+                      )}
                     </div>
 
                     {isNotePickerOpen && (
                       <div
                         data-testid="save-note-picker"
-                        className="mt-2 pt-2 border-t border-white/[0.08] space-y-1"
+                        className="mt-1.5 w-full rounded-xl bg-[#1A1F2C] border border-white/[0.12] p-2 space-y-1"
                       >
                         <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)] px-1">
                           <span>
