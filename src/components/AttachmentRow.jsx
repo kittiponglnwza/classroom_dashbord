@@ -7,6 +7,7 @@ export default function AttachmentRow({
   course = '',
   sourceTitle = '',
   sourceKind = 'resource',
+  assignmentId = '',
   lang = 'th',
   testIdPrefix = 'attachment',
   index = 0,
@@ -35,6 +36,8 @@ export default function AttachmentRow({
       new CustomEvent('classroom_hub_open_assistant', {
         detail: {
           prompt,
+          assignmentId: assignmentId ? String(assignmentId) : '',
+          course,
           driveFile: {
             name: attachment.name,
             link: safeLink || '',

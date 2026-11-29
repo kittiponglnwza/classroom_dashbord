@@ -539,6 +539,7 @@ export default function AssignmentDetail() {
                       course={course}
                       sourceTitle={title}
                       sourceKind="assignment"
+                      assignmentId={id}
                       lang={lang}
                       testIdPrefix="assignment-attachment"
                       index={i}

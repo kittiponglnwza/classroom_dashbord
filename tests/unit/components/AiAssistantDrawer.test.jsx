@@ -29,6 +29,7 @@ const mockClassroomValue = {
   isSyncing: false,
   lastSyncTime: null,
   syncClassroom: vi.fn(),
+  handleNotesChange: vi.fn(),
 };
 
 const mockUiValue = {
@@ -349,5 +350,69 @@ describe('Study Assistant Drawer & Gemini Frontend Service', () => {
     expect(dialog).toHaveAttribute('data-expanded', 'true');
     fireEvent.click(screen.getByTestId('assistant-expand-btn'));
     expect(dialog).toHaveAttribute('data-expanded', 'false');
+  });
+
+  it('persists AI chat history per account across remounts, supports Copy and Save to Assignment Notes, and clears on Reset', async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+    mockClassroomValue.handleNotesChange.mockClear();
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          reply: 'สรุปสำคัญ: ทำ Backlog 5 ข้อและส่งก่อนวันอาทิตย์',
+          interactionId: 'inter_persist_1',
+          model: 'gemini-3.5-flash-lite',
+        }),
+    });
+    globalThis.fetch = fetchMock;
+
+    const { unmount } = renderWithLayout('th');
+    fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
+
+    const input = screen.getByPlaceholderText('ถามเกี่ยวกับการบ้าน ตารางเรียน หรือวันสอบ');
+    fireEvent.change(input, { target: { value: 'สรุปงาน Sprint 1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ส่งข้อความ' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/ทำ Backlog 5 ข้อ/)).toBeInTheDocument();
+    });
+
+    // Copy reply
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอก' }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith('สรุปสำคัญ: ทำ Backlog 5 ข้อและส่งก่อนวันอาทิตย์');
+    });
+
+    // Save to assignment notes via inline picker
+    fireEvent.click(screen.getByRole('button', { name: 'เซฟลงโน้ต' }));
+    const picker = screen.getByTestId('save-note-picker');
+    expect(picker).toHaveTextContent('Sprint 1 Backlog');
+    fireEvent.click(screen.getByRole('button', { name: /Sprint 1 Backlog/ }));
+
+    expect(mockClassroomValue.handleNotesChange).toHaveBeenCalledTimes(1);
+    const [savedId, savedNotes] = mockClassroomValue.handleNotesChange.mock.calls[0];
+    expect(savedId).toBe('a1');
+    expect(savedNotes).toContain('สรุปสำคัญ: ทำ Backlog 5 ข้อและส่งก่อนวันอาทิตย์');
+
+    // Simulate full page refresh (unmount + fresh render)
+    unmount();
+    renderWithLayout('th');
+    fireEvent.click(screen.getByTestId('floating-assistant-trigger'));
+
+    expect(screen.getByText('สรุปงาน Sprint 1')).toBeInTheDocument();
+    expect(screen.getByText(/ทำ Backlog 5 ข้อ/)).toBeInTheDocument();
+
+    // Reset chat clears persisted history
+    fireEvent.click(screen.getByRole('button', { name: 'เริ่มบทสนทนาใหม่' }));
+    expect(screen.queryByText(/ทำ Backlog 5 ข้อ/)).not.toBeInTheDocument();
+    expect(
+      localStorage.getItem('classroom_hub_s6601012610012@email.kmutnb.ac.th_ai_chat_history')
+    ).toBeNull();
   });
 });

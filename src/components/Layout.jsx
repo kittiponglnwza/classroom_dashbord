@@ -5,6 +5,7 @@ import HeaderBar from './HeaderBar';
 import MobileBottomNav from './MobileBottomNav';
 import AiAssistantDrawer from './AiAssistantDrawer';
 import { X, MessageCircle } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
@@ -28,7 +29,9 @@ function RouteFocusSync({ mainRef }) {
 export default function Layout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const { profile = {} } = useAuth() || {};
   const { lang = 'th' } = useSettings() || {};
+  const activeAccountKey = String(profile?.email || '').toLowerCase().trim() || 'guest';
   const inRouter = useInRouterContext();
   const mobileDrawerRef = useRef(null);
   const mainRef = useRef(null);
@@ -122,6 +125,7 @@ export default function Layout({ children }) {
       )}
 
       <AiAssistantDrawer
+        key={activeAccountKey}
         isOpen={assistantOpen}
         onClose={() => setAssistantOpen(false)}
       />

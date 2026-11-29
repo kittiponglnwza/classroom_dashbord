@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useLocation, useInRouterContext } from 'react-router-dom';
 import {
   X,
   Minus,
@@ -11,16 +12,21 @@ import {
   ChevronLeft,
   Paperclip,
   FileText,
+  Copy,
+  Check,
+  BookmarkPlus,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
 import { useClassroomUI } from '../contexts/ClassroomUIContext';
+import { useToast } from '../hooks/useToast';
 import { examRepository } from '../repositories/examRepository';
 import { buildWorkspaceSnapshot, sendGeminiMessage } from '../services/api/geminiApi';
 
 const MAX_ATTACHMENTS = 3;
 const MAX_FILE_BYTES = 2.2 * 1024 * 1024;
+const MAX_PERSISTED_MESSAGES = 40;
 const ALLOWED_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -29,6 +35,115 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'text/csv',
 ]);
+
+const getChatStorageKey = (email) =>
+  email ? `classroom_hub_${String(email).toLowerCase().trim()}_ai_chat_history` : '';
+
+const loadChatHistory = (email) => {
+  const key = getChatStorageKey(email);
+  if (!key || typeof localStorage === 'undefined') {
+    return { messages: [], lastInteractionId: null };
+  }
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return { messages: [], lastInteractionId: null };
+    const parsed = JSON.parse(raw);
+    const messages = Array.isArray(parsed?.messages)
+      ? parsed.messages
+          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && (m.content || (Array.isArray(m.attachments) && m.attachments.length > 0)))
+          .slice(-MAX_PERSISTED_MESSAGES)
+      : [];
+    const lastInteractionId =
+      typeof parsed?.lastInteractionId === 'string' && parsed.lastInteractionId.trim()
+        ? parsed.lastInteractionId.trim()
+        : null;
+    return { messages, lastInteractionId };
+  } catch {
+    return { messages: [], lastInteractionId: null };
+  }
+};
+
+const saveChatHistory = (email, messages, lastInteractionId) => {
+  const key = getChatStorageKey(email);
+  if (!key || typeof localStorage === 'undefined') return;
+  try {
+    if (!Array.isArray(messages) || messages.length === 0) {
+      localStorage.removeItem(key);
+      return;
+    }
+    const compactMessages = messages.slice(-MAX_PERSISTED_MESSAGES).map((msg) => ({
+      id: msg.id,
+      role: msg.role,
+      content: msg.content || '',
+      createdAt: msg.createdAt || Date.now(),
+      ...(Array.isArray(msg.attachments) && msg.attachments.length > 0
+        ? {
+            attachments: msg.attachments.map((att) => ({
+              id: att.id,
+              name: att.name,
+              isImage: Boolean(att.isImage),
+              isDriveFile: Boolean(att.isDriveFile),
+            })),
+          }
+        : {}),
+      ...(Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0
+        ? { fetchedFiles: msg.fetchedFiles }
+        : {}),
+      ...(msg.targetAssignmentId ? { targetAssignmentId: msg.targetAssignmentId } : {}),
+      ...(msg.targetCourse ? { targetCourse: msg.targetCourse } : {}),
+    }));
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        messages: compactMessages,
+        lastInteractionId: lastInteractionId || null,
+        updatedAt: Date.now(),
+      })
+    );
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+};
+
+const clearChatHistory = (email) => {
+  const key = getChatStorageKey(email);
+  if (!key || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
+const copyTextToClipboard = async (text) => {
+  const value = String(text || '');
+  if (!value) return false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const el = document.createElement('textarea');
+      el.value = value;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(el);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+};
 
 const readFileAsAttachment = (file) =>
   new Promise((resolve, reject) => {
@@ -233,13 +348,26 @@ const localizeAssistantError = (error, lang) => {
     : 'ไม่สามารถเชื่อมต่อกับผู้ช่วย AI ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง';
 };
 
+function RoutePathWatcher({ onPathChange }) {
+  const location = useLocation();
+  useEffect(() => {
+    onPathChange(location?.pathname || '');
+  }, [location?.pathname, onPathChange]);
+  return null;
+}
+
 export default function AiAssistantDrawer({ isOpen, onClose }) {
   const { isLoggedIn = false, profile = {}, login } = useAuth() || {};
   const { lang = 'th' } = useSettings() || {};
-  const { schedule = [] } = useClassroom() || {};
+  const { schedule = [], assignments = [], handleNotesChange } = useClassroom() || {};
   const { visibleAssignments = [], visibleCourses = [], visibleResources = [] } = useClassroomUI() || {};
+  const { addToast } = useToast() || {};
+  const inRouter = useInRouterContext();
 
-  const [messages, setMessages] = useState([]);
+  const activeEmail = (profile?.email || '').toLowerCase().trim();
+  const initialHistory = useMemo(() => loadChatHistory(activeEmail), [activeEmail]);
+
+  const [messages, setMessages] = useState(() => initialHistory.messages);
   const [inputValue, setInputValue] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
   const [needsDriveReconnect, setNeedsDriveReconnect] = useState(false);
@@ -247,14 +375,49 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   const [isMinimized, setIsMinimized] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [errorBanner, setErrorBanner] = useState('');
-  const [lastInteractionId, setLastInteractionId] = useState(null);
+  const [lastInteractionId, setLastInteractionId] = useState(() => initialHistory.lastInteractionId);
+  const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const [savedNoteMsgId, setSavedNoteMsgId] = useState(null);
+  const [notePickerMsgId, setNotePickerMsgId] = useState(null);
+  const [currentRoutePath, setCurrentRoutePath] = useState('');
 
   const abortRef = useRef(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const copyTimerRef = useRef(null);
+  const saveNoteTimerRef = useRef(null);
 
-  const activeEmail = (profile?.email || '').toLowerCase().trim();
+  useEffect(() => {
+    if (!activeEmail) return;
+    saveChatHistory(activeEmail, messages, lastInteractionId);
+  }, [activeEmail, messages, lastInteractionId]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (saveNoteTimerRef.current) clearTimeout(saveNoteTimerRef.current);
+    };
+  }, []);
+
+  const routeAssignmentId = useMemo(() => {
+    const match = String(currentRoutePath || '').match(/^\/assignments\/([^/?#]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }, [currentRoutePath]);
+
+  const allSelectableAssignments = useMemo(() => {
+    const combined = [...visibleAssignments, ...assignments];
+    const seen = new Set();
+    const deduped = [];
+    for (const item of combined) {
+      if (!item?.id) continue;
+      const key = String(item.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(item);
+    }
+    return deduped;
+  }, [visibleAssignments, assignments]);
 
   const cachedExams = useMemo(() => {
     const res = examRepository.getCachedExams(activeEmail);
@@ -367,9 +530,83 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     setMessages([]);
     setPendingFiles([]);
     setNeedsDriveReconnect(false);
+    setNotePickerMsgId(null);
     setLastInteractionId(null);
     setErrorBanner('');
-  }, [handleStopRequest]);
+    clearChatHistory(activeEmail);
+  }, [handleStopRequest, activeEmail]);
+
+  const handleCopyReply = useCallback(
+    async (msgId, content) => {
+      const ok = await copyTextToClipboard(content);
+      if (!ok) return;
+      setCopiedMsgId(msgId);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedMsgId(null), 1800);
+      addToast?.(lang === 'en' ? 'Copied reply to clipboard' : 'คัดลอกคำตอบแล้ว', 'success');
+    },
+    [addToast, lang]
+  );
+
+  const handleSaveReplyToAssignment = useCallback(
+    (msg, targetAssignment) => {
+      if (!targetAssignment?.id || !handleNotesChange) return;
+      const dateStamp = new Date().toLocaleDateString(lang === 'en' ? 'en-US' : 'th-TH', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const sourceTag =
+        Array.isArray(msg.fetchedFiles) && msg.fetchedFiles.length > 0
+          ? ` (${msg.fetchedFiles.join(', ')})`
+          : '';
+      const header =
+        lang === 'en'
+          ? `--- AI Summary${sourceTag} · ${dateStamp} ---`
+          : `--- สรุปจาก AI${sourceTag} · ${dateStamp} ---`;
+      const existing = String(targetAssignment.notes || '').trimEnd();
+      const merged = existing ? `${existing}\n\n${header}\n${msg.content}` : `${header}\n${msg.content}`;
+
+      handleNotesChange(targetAssignment.id, merged);
+      setNotePickerMsgId(null);
+      setSavedNoteMsgId(msg.id);
+      if (saveNoteTimerRef.current) clearTimeout(saveNoteTimerRef.current);
+      saveNoteTimerRef.current = setTimeout(() => setSavedNoteMsgId(null), 2200);
+
+      addToast?.(
+        lang === 'en'
+          ? `Saved to notes for "${targetAssignment.title}"`
+          : `บันทึกลงโน้ตงาน "${targetAssignment.title}" แล้ว`,
+        'success'
+      );
+    },
+    [handleNotesChange, lang, addToast]
+  );
+
+  const handleTriggerSaveNote = useCallback(
+    (msg) => {
+      if (!handleNotesChange || allSelectableAssignments.length === 0) {
+        addToast?.(
+          lang === 'en' ? 'No assignments available to save notes to.' : 'ยังไม่มีรายการงานสำหรับบันทึกโน้ต',
+          'info'
+        );
+        return;
+      }
+
+      const preferredId = msg.targetAssignmentId || routeAssignmentId;
+      if (preferredId) {
+        const directMatch = allSelectableAssignments.find((a) => String(a.id) === String(preferredId));
+        if (directMatch) {
+          handleSaveReplyToAssignment(msg, directMatch);
+          return;
+        }
+      }
+
+      setNotePickerMsgId((prev) => (prev === msg.id ? null : msg.id));
+    },
+    [handleNotesChange, allSelectableAssignments, routeAssignmentId, handleSaveReplyToAssignment, addToast, lang]
+  );
 
   const processSelectedFiles = useCallback(
     async (fileList) => {
@@ -457,11 +694,13 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   };
 
   const handleSend = useCallback(
-    async (overridePrompt, overrideDriveFiles = null) => {
+    async (overridePrompt, overrideDriveFiles = null, meta = null) => {
       const isOverride = typeof overridePrompt === 'string';
       const textToSend = isOverride ? overridePrompt.trim() : inputValue.trim();
       const filesToSend = isOverride ? [] : pendingFiles;
       const driveFilesToSend = Array.isArray(overrideDriveFiles) ? overrideDriveFiles : [];
+      const targetAssignmentId = meta?.assignmentId || routeAssignmentId || '';
+      const targetCourse = meta?.course || driveFilesToSend[0]?.course || '';
 
       if ((!textToSend && filesToSend.length === 0 && driveFilesToSend.length === 0) || isLoading) return;
 
@@ -554,6 +793,8 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           role: 'assistant',
           content: result.data.reply,
           fetchedFiles: result.data.fetchedRemoteFiles || [],
+          ...(targetAssignmentId ? { targetAssignmentId } : {}),
+          ...(targetCourse ? { targetCourse } : {}),
           createdAt: replyTs,
         },
       ]);
@@ -572,6 +813,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
       cachedExams,
       profile,
       lastInteractionId,
+      routeAssignmentId,
     ]
   );
 
@@ -587,12 +829,15 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
         detail.prompt ||
         (reqDriveFiles.length > 0
           ? lang === 'en'
-            ? `Please read and summarize "${reqDriveFiles[0].name}".`
-            : `ช่วยอ่านและสรุปเนื้อหาในไฟล์ "${reqDriveFiles[0].name}" ให้หน่อย`
+            ? 'Summarize the key points from this file.'
+            : 'สรุปเนื้อหาสำคัญจากไฟล์นี้ให้หน่อย'
           : '');
       if (reqPrompt || reqDriveFiles.length > 0) {
         setIsMinimized(false);
-        handleSend(reqPrompt, reqDriveFiles);
+        handleSend(reqPrompt, reqDriveFiles, {
+          assignmentId: detail.assignmentId || '',
+          course: detail.course || reqDriveFiles[0]?.course || '',
+        });
       }
     };
     window.addEventListener('classroom_hub_open_assistant', handleOpenWithFile);
@@ -609,7 +854,9 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return inRouter ? <RoutePathWatcher onPathChange={setCurrentRoutePath} /> : null;
+  }
 
   const summaryStatsText =
     lang === 'en'
@@ -661,8 +908,10 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
   const canSendNow = Boolean(inputValue.trim() || pendingFiles.length > 0) && !isLoading;
 
   return (
-    <section
-      role="dialog"
+    <>
+      {inRouter && <RoutePathWatcher onPathChange={setCurrentRoutePath} />}
+      <section
+        role="dialog"
       aria-modal="false"
       aria-label={lang === 'en' ? 'Study Assistant' : 'ผู้ช่วยวางแผนการเรียน'}
       data-expanded={isExpanded ? 'true' : 'false'}
@@ -880,6 +1129,26 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                 );
               }
 
+              const isCopied = copiedMsgId === msg.id;
+              const isSavedNote = savedNoteMsgId === msg.id;
+              const isNotePickerOpen = notePickerMsgId === msg.id;
+              const directAssignId = msg.targetAssignmentId || routeAssignmentId;
+              const hasDirectAssign = Boolean(
+                directAssignId && allSelectableAssignments.some((a) => String(a.id) === String(directAssignId))
+              );
+              const sortedPickerAssignments = isNotePickerOpen
+                ? [...allSelectableAssignments]
+                    .sort((a, b) => {
+                      const aCourseMatch = msg.targetCourse && a.course === msg.targetCourse ? 1 : 0;
+                      const bCourseMatch = msg.targetCourse && b.course === msg.targetCourse ? 1 : 0;
+                      if (aCourseMatch !== bCourseMatch) return bCourseMatch - aCourseMatch;
+                      const aPending = a.status !== 'done' && a.status !== 'read' ? 1 : 0;
+                      const bPending = b.status !== 'done' && b.status !== 'read' ? 1 : 0;
+                      return bPending - aPending;
+                    })
+                    .slice(0, 10)
+                : [];
+
               return (
                 <div
                   key={msg.id}
@@ -899,12 +1168,109 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
                       </div>
                     )}
                     <FormattedAssistantReply content={msg.content} />
+
+                    {/* Compact Reply Action Bar: Timestamp + Copy + Save to Assignment Note */}
+                    <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono text-[var(--text-muted)] select-none">
+                        {msg.createdAt ? formatChatTime(msg.createdAt, lang) : ''}
+                      </span>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          data-testid={`assistant-copy-${msg.id}`}
+                          onClick={() => handleCopyReply(msg.id, msg.content)}
+                          className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                            isCopied
+                              ? 'bg-emerald-500/15 text-emerald-400'
+                              : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.07]'
+                          }`}
+                        >
+                          {isCopied ? <Check size={12} strokeWidth={2} /> : <Copy size={12} strokeWidth={1.75} />}
+                          <span>
+                            {isCopied
+                              ? lang === 'en'
+                                ? 'Copied'
+                                : 'คัดลอกแล้ว'
+                              : lang === 'en'
+                                ? 'Copy'
+                                : 'คัดลอก'}
+                          </span>
+                        </button>
+
+                        {handleNotesChange && allSelectableAssignments.length > 0 && (
+                          <button
+                            type="button"
+                            data-testid={`assistant-save-note-${msg.id}`}
+                            onClick={() => handleTriggerSaveNote(msg)}
+                            className={`inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                              isSavedNote
+                                ? 'bg-emerald-500/15 text-emerald-400'
+                                : isNotePickerOpen
+                                  ? 'bg-[#0084FF]/20 text-[#7CC4FA]'
+                                  : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.07]'
+                            }`}
+                          >
+                            {isSavedNote ? (
+                              <Check size={12} strokeWidth={2} />
+                            ) : (
+                              <BookmarkPlus size={12} strokeWidth={1.75} />
+                            )}
+                            <span>
+                              {isSavedNote
+                                ? lang === 'en'
+                                  ? 'Saved'
+                                  : 'บันทึกแล้ว'
+                                : hasDirectAssign
+                                  ? lang === 'en'
+                                    ? 'Save to Note'
+                                    : 'เซฟลงโน้ตงานนี้'
+                                  : lang === 'en'
+                                    ? 'Save to Note'
+                                    : 'เซฟลงโน้ต'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isNotePickerOpen && (
+                      <div
+                        data-testid="save-note-picker"
+                        className="mt-2 pt-2 border-t border-white/[0.08] space-y-1"
+                      >
+                        <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)] px-1">
+                          <span>
+                            {lang === 'en' ? 'Choose an assignment note:' : 'เลือกงานที่ต้องการบันทึกโน้ต:'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setNotePickerMsgId(null)}
+                            className="hover:text-white cursor-pointer"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                        <div className="max-h-36 overflow-y-auto space-y-0.5">
+                          {sortedPickerAssignments.map((assign) => (
+                            <button
+                              key={assign.id}
+                              type="button"
+                              onClick={() => handleSaveReplyToAssignment(msg, assign)}
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/[0.07] transition-colors cursor-pointer flex items-center justify-between gap-2 min-w-0"
+                            >
+                              <span className="text-[11.5px] text-white truncate flex-1 min-w-0">
+                                {assign.title}
+                              </span>
+                              <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[110px] shrink-0">
+                                {assign.course}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  {isLastInGroup && msg.createdAt && (
-                    <span className="text-[10px] text-[var(--text-muted)] mt-1 pl-1 select-none">
-                      {formatChatTime(msg.createdAt, lang)}
-                    </span>
-                  )}
                 </div>
               );
             })}
@@ -1067,6 +1433,7 @@ export default function AiAssistantDrawer({ isOpen, onClose }) {
           </button>
         </div>
       </form>
-    </section>
+      </section>
+    </>
   );
 }
