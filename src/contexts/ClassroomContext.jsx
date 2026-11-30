@@ -174,7 +174,19 @@ export const ClassroomProvider = ({ children }) => {
     if (!hasWorkspaceSession || typeof window === 'undefined') return;
     const runScheduleCheck = () => {
       const activeEmail = getActiveEmail() || rememberedAccount?.email || '';
-      if (!activeEmail || !getLastSync(activeEmail)) return;
+      if (!activeEmail) return;
+      const storedExamsRes = examRepository.getStoredExamsForNotifications(activeEmail);
+      const hasStoredExams =
+        storedExamsRes.success &&
+        storedExamsRes.data &&
+        ((storedExamsRes.data.exams?.length || 0) > 0 || (storedExamsRes.data.manualExams?.length || 0) > 0);
+      const hasAnyAcademicData = Boolean(
+        getLastSync(activeEmail) ||
+          getSchedule(activeEmail).length > 0 ||
+          getAssignments(activeEmail).length > 0 ||
+          hasStoredExams
+      );
+      if (!hasAnyAcademicData) return;
       NotificationService.evaluateScheduleTick(activeEmail, {
         includeDeadlinesAndWeekly: true
       }).catch((err) => {
@@ -192,6 +204,7 @@ export const ClassroomProvider = ({ children }) => {
       document.addEventListener('visibilitychange', handleWakeCheck);
     }
     window.addEventListener('online', runScheduleCheck);
+    window.addEventListener('classroom_hub_alert_settings_changed', runScheduleCheck);
     return () => {
       clearTimeout(initialTimerId);
       clearInterval(intervalId);
@@ -199,6 +212,7 @@ export const ClassroomProvider = ({ children }) => {
         document.removeEventListener('visibilitychange', handleWakeCheck);
       }
       window.removeEventListener('online', runScheduleCheck);
+      window.removeEventListener('classroom_hub_alert_settings_changed', runScheduleCheck);
     };
   }, [hasWorkspaceSession, rememberedAccount?.email]);
 
@@ -260,6 +274,11 @@ export const ClassroomProvider = ({ children }) => {
             const latestTok = getLatestToken();
             syncManager.queueSync(latestTok, emailForExam);
             calendarSyncManager.queueSync(latestTok, emailForExam);
+            NotificationService.evaluateScheduleTick(emailForExam, {
+              includeDeadlinesAndWeekly: true
+            }).catch((err) => {
+              logger.debug('[Notify] Post-exam fetch evaluation skipped:', err?.message || err);
+            });
           }
         }).catch(err => {
           if (err?.name !== 'AbortError') logger.error('[Sync] Background exam fetch failed', err);
@@ -454,25 +473,31 @@ export const ClassroomProvider = ({ children }) => {
         if (isStaleRun()) return;
         try {
           if (lastSync) {
-            await NotificationService.evaluateNewPostDigest(
-              freshToken, userEmail, freshAssignments, 
-              freshResources, cachedAssignmentIds, cachedResourceIds
-            );
-          }
-          await NotificationService.evaluateNotifications(
-            freshToken, userEmail, syncedAssigns, 
-            classroomData.courses, freshResources,
-            {
-              prevLastSync: lastSync,
-              allowMorningBriefing: Boolean(lastSync),
-              allowScheduleAlerts: true,
-              authoritativeSync: !hasAnyPartialFailure,
-              failedCourseIds: classroomData.failedCourseIds || [],
-              schedule: scheduleRef.current
+            try {
+              await NotificationService.evaluateNewPostDigest(
+                freshToken, userEmail, freshAssignments, 
+                freshResources, cachedAssignmentIds, cachedResourceIds
+              );
+            } catch (newPostErr) {
+              logger.error('Error processing new-post alerts during sync:', newPostErr);
             }
-          );
-        } catch (err) {
-          logger.error('Error processing digest alerts during sync:', err);
+          }
+          try {
+            await NotificationService.evaluateNotifications(
+              freshToken, userEmail, syncedAssigns, 
+              classroomData.courses, freshResources,
+              {
+                prevLastSync: lastSync,
+                allowMorningBriefing: Boolean(lastSync),
+                allowScheduleAlerts: true,
+                authoritativeSync: !hasAnyPartialFailure,
+                failedCourseIds: classroomData.failedCourseIds || [],
+                schedule: getSchedule(userEmail)
+              }
+            );
+          } catch (evalErr) {
+            logger.error('Error processing digest alerts during sync:', evalErr);
+          }
         } finally {
           if (!isStaleRun()) {
             reloadSettings();

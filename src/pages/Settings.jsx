@@ -212,7 +212,7 @@ export default function Settings() {
   const mergedExams = useMemo(() => {
     void examCacheTick;
     if (!activeUserEmail) return [];
-    const cached = examRepository.getCachedExams(activeUserEmail);
+    const cached = examRepository.getStoredExamsForNotifications(activeUserEmail);
     if (!cached.success || !cached.data) return [];
     return getMergedExams(cached.data.exams || [], cached.data.manualExams || []);
   }, [activeUserEmail, examCacheTick]);

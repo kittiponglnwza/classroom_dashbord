@@ -245,7 +245,7 @@ export class DiscordService {
     const emailKey = toEmail.toLowerCase().trim();
 
     try {
-      const cachedRes = examRepository.getCachedExams(emailKey);
+      const cachedRes = examRepository.getStoredExamsForNotifications(emailKey);
       if (!cachedRes.success || !cachedRes.data) return null;
 
       const today = new Date(now);

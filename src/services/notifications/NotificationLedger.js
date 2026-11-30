@@ -296,6 +296,33 @@ export class NotificationLedger {
   }
 
   /**
+   * Resets permanent-failure and timeout-halted entries so updating a broken Discord Webhook URL
+   * allows previously blocked alerts to deliver cleanly on the new webhook.
+   */
+  static clearFailedEntries(email) {
+    if (!email) return 0;
+    const ledger = this.getAll(email);
+    let cleared = 0;
+    const next = {};
+    for (const [k, entry] of Object.entries(ledger)) {
+      if (
+        entry &&
+        (entry.status === LEDGER_STATUS.FAILED_PERMANENT ||
+          entry.status === LEDGER_STATUS.FAILED_RETRYABLE ||
+          entry.status === LEDGER_STATUS.AMBIGUOUS_TIMEOUT)
+      ) {
+        cleared++;
+        continue;
+      }
+      next[k] = entry;
+    }
+    if (cleared > 0) {
+      this.saveAll(email, next);
+    }
+    return cleared;
+  }
+
+  /**
    * Snapshot store for detecting deadline modifications, deleted assignments,
    * submission state transitions, and rescheduled/cancelled exams without false initial-sync alerts.
    */

@@ -345,20 +345,165 @@ function saveLedgerMap_(props, mapObj) {
   if (keys.length > CONFIG.MAX_STORED_RECORDS) {
     keys = keys.slice(keys.length - CONFIG.MAX_STORED_RECORDS);
   }
+  var MAX_PROP_CHARS = 7500; // Safe margin below Apps Script 9 KB single-property limit
   var chunks = [];
   for (var i = 0; i < CONFIG.LEDGER_CHUNK_COUNT; i++) chunks.push({});
-  for (var idx = 0; idx < keys.length; idx++) {
+  // Distribute newest keys first so each chunk stays safely under 9 KB
+  for (var idx = keys.length - 1; idx >= 0; idx--) {
     var k = keys[idx];
-    chunks[idx % CONFIG.LEDGER_CHUNK_COUNT][k] = mapObj[k];
+    var bucket = idx % CONFIG.LEDGER_CHUNK_COUNT;
+    chunks[bucket][k] = mapObj[k];
+    if (JSON.stringify(chunks[bucket]).length > MAX_PROP_CHARS) {
+      delete chunks[bucket][k];
+    }
   }
   for (var c = 0; c < CONFIG.LEDGER_CHUNK_COUNT; c++) {
     props.setProperty(CONFIG.LEDGER_CHUNK_PREFIX + c, JSON.stringify(chunks[c]));
   }
-  // Keep compact recent mirror in STORAGE_KEY_V2 for diagnostic compatibility
+  // Keep compact recent mirror in STORAGE_KEY_V2 safely under 9 KB
   var v2Mirror = {};
-  var tail = keys.slice(-200);
-  for (var t = 0; t < tail.length; t++) v2Mirror[tail[t]] = mapObj[tail[t]];
+  for (var t = keys.length - 1; t >= 0; t--) {
+    var mk = keys[t];
+    v2Mirror[mk] = mapObj[mk];
+    if (JSON.stringify(v2Mirror).length > MAX_PROP_CHARS) {
+      delete v2Mirror[mk];
+      break;
+    }
+  }
   props.setProperty(CONFIG.STORAGE_KEY_V2, JSON.stringify(v2Mirror));
+}
+
+function measureEmbedChars_(embed) {
+  if (!embed || typeof embed !== 'object') return 0;
+  var total = 0;
+  if (embed.title) total += String(embed.title).length;
+  if (embed.description) total += String(embed.description).length;
+  if (embed.footer && embed.footer.text) total += String(embed.footer.text).length;
+  if (embed.author && embed.author.name) total += String(embed.author.name).length;
+  if (Array.isArray(embed.fields)) {
+    for (var i = 0; i < embed.fields.length; i++) {
+      var f = embed.fields[i];
+      if (!f) continue;
+      if (f.name) total += String(f.name).length;
+      if (f.value) total += String(f.value).length;
+    }
+  }
+  return total;
+}
+
+function sanitizeEmbedForDiscord_(rawEmbed) {
+  var MAX_EMBED_CHARS = 5500;
+  var embed = {};
+  var used = 0;
+  if (rawEmbed.title) {
+    embed.title = truncateText(rawEmbed.title, 256, 'Notification');
+    used += embed.title.length;
+  }
+  if (rawEmbed.url) {
+    var safeUrl = sanitizeSafeUrl(rawEmbed.url);
+    if (safeUrl) embed.url = safeUrl;
+  }
+  if (rawEmbed.description) {
+    var descBudget = Math.max(120, Math.min(4096, MAX_EMBED_CHARS - used));
+    embed.description = truncateText(rawEmbed.description, descBudget, '');
+    if (embed.description) used += embed.description.length;
+    else delete embed.description;
+  }
+  if (typeof rawEmbed.color === 'number') {
+    embed.color = rawEmbed.color;
+  }
+  if (rawEmbed.footer && rawEmbed.footer.text) {
+    var fText = truncateText(rawEmbed.footer.text, 2048, '');
+    if (fText) {
+      embed.footer = { text: fText };
+      used += fText.length;
+    }
+  }
+  if (rawEmbed.timestamp) {
+    embed.timestamp = rawEmbed.timestamp;
+  }
+  if (Array.isArray(rawEmbed.fields) && rawEmbed.fields.length > 0) {
+    var safeFields = [];
+    for (var i = 0; i < Math.min(rawEmbed.fields.length, 25); i++) {
+      var rf = rawEmbed.fields[i];
+      if (!rf) continue;
+      var fname = truncateText(rf.name, 256, 'Item');
+      var fval = truncateText(rf.value, 1024, '-');
+      if (used + fname.length + fval.length > MAX_EMBED_CHARS) {
+        break;
+      }
+      used += fname.length + fval.length;
+      safeFields.push({ name: fname, value: fval, inline: Boolean(rf.inline) });
+    }
+    if (safeFields.length > 0) {
+      embed.fields = safeFields;
+    }
+  }
+  return embed;
+}
+
+/**
+ * Packs embed items into Discord Webhook batches obeying BOTH Discord's <= 10 embeds/message
+ * AND <= 6,000 total characters/message limits, returning keys from every succeeded batch.
+ */
+function postDiscordEmbedBatches_(webhookUrl, embedEntries) {
+  var MAX_BATCH_CHARS = 5500;
+  var batches = [];
+  var currentEmbeds = [];
+  var currentKeys = [];
+  var currentChars = 0;
+
+  for (var i = 0; i < embedEntries.length; i++) {
+    var entry = embedEntries[i];
+    if (!entry || !entry.embed) continue;
+    var safeEmbed = sanitizeEmbedForDiscord_(entry.embed);
+    var eChars = measureEmbedChars_(safeEmbed);
+
+    if (
+      currentEmbeds.length > 0 &&
+      (currentEmbeds.length >= 10 || currentChars + eChars > MAX_BATCH_CHARS)
+    ) {
+      batches.push({ embeds: currentEmbeds, keys: currentKeys });
+      currentEmbeds = [];
+      currentKeys = [];
+      currentChars = 0;
+    }
+
+    currentEmbeds.push(safeEmbed);
+    currentChars += eChars;
+    if (Array.isArray(entry.keys)) {
+      for (var k = 0; k < entry.keys.length; k++) {
+        if (entry.keys[k]) currentKeys.push(entry.keys[k]);
+      }
+    }
+  }
+
+  if (currentEmbeds.length > 0) {
+    batches.push({ embeds: currentEmbeds, keys: currentKeys });
+  }
+
+  var deliveredKeys = [];
+  var deliveredAny = false;
+  var allOk = true;
+
+  for (var b = 0; b < batches.length; b++) {
+    var batch = batches[b];
+    var res = postDiscordWebhookWithRetry(webhookUrl, {
+      username: 'Classroom Hub',
+      avatar_url: CONFIG.AVATAR_URL,
+      embeds: batch.embeds
+    });
+    if (res.ok) {
+      deliveredAny = true;
+      for (var dk = 0; dk < batch.keys.length; dk++) {
+        deliveredKeys.push(batch.keys[dk]);
+      }
+    } else {
+      allOk = false;
+    }
+  }
+
+  return { ok: allOk, deliveredAny: deliveredAny, deliveredKeys: deliveredKeys };
 }
 
 /**
@@ -712,12 +857,21 @@ function collectClassroomAlerts(opts) {
     }
     activeCourseCount++;
 
-    // Batch-fetch student submissions per course ('-') to avoid N+1 Classroom API quota exhaustion,
-    // with automatic per-item fallback when running in test mocks without courseWorkId.
+    // Batch-fetch student submissions per course ('-') with full pagination to avoid N+1 API calls
+    // and prevent missed submission states on courses with >30 assignments.
     var courseSubMap = null;
     try {
-      var batchSubRes = Classroom.Courses.CourseWork.StudentSubmissions.list(course.id, '-', { userId: 'me' });
-      var batchSubs = (batchSubRes && batchSubRes.studentSubmissions) ? batchSubRes.studentSubmissions : [];
+      var batchSubs = [];
+      var subPageToken = null;
+      do {
+        var subOpts = { userId: 'me', pageSize: 100 };
+        if (subPageToken) subOpts.pageToken = subPageToken;
+        var batchSubRes = Classroom.Courses.CourseWork.StudentSubmissions.list(course.id, '-', subOpts);
+        if (batchSubRes && batchSubRes.studentSubmissions) {
+          batchSubs = batchSubs.concat(batchSubRes.studentSubmissions);
+        }
+        subPageToken = batchSubRes ? batchSubRes.nextPageToken : null;
+      } while (subPageToken);
       if (batchSubs.length > 0 && batchSubs[0].courseWorkId) {
         courseSubMap = {};
         for (var sIdx = 0; sIdx < batchSubs.length; sIdx++) {
@@ -791,14 +945,17 @@ function collectClassroomAlerts(opts) {
       var dueMonth = work.dueDate.month - 1;
       var dueDay = work.dueDate.day;
       var dueDate;
-      if (work.dueTime && (work.dueTime.hours !== undefined || work.dueTime.minutes !== undefined)) {
+      var dueIso;
+      var pad2Due = function(n) { return (n < 10 ? '0' : '') + String(n); };
+      if (work.dueTime && typeof work.dueTime === 'object') {
         dueDate = new Date(Date.UTC(dueYear, dueMonth, dueDay, work.dueTime.hours || 0, work.dueTime.minutes || 0, work.dueTime.seconds || 0));
+        dueIso = formatIsoDateInTz_(dueDate, CONFIG.TIMEZONE);
       } else {
-        // Date-only due date: end of Asia/Bangkok day (23:59:59+07:00 = 16:59:59Z)
+        // Date-only due date: use calendar YYYY-MM-DD directly so any configured timezone matches cleanly
+        dueIso = String(dueYear) + '-' + pad2Due(work.dueDate.month) + '-' + pad2Due(dueDay);
         dueDate = new Date(Date.UTC(dueYear, dueMonth, dueDay, 16, 59, 59));
       }
 
-      var dueIso = formatIsoDateInTz_(dueDate, CONFIG.TIMEZONE);
       var diffDays = diffIsoDays_(dueIso, todayIso);
       if (diffDays === null) continue;
 
@@ -1132,19 +1289,23 @@ function sendClassroomDigest() {
     var deliveredAny = false;
     var webhookUrl = resolveDiscordWebhookUrl();
 
+    if (CONFIG.ENABLE_DISCORD && !isValidDiscordWebhook(webhookUrl)) {
+      Logger.log('[Discord][ERROR] DISCORD_WEBHOOK_URL is missing or invalid! Set DISCORD_WEBHOOK_URL in Script Properties or re-copy script with "Embed Discord Webhook URL" enabled.');
+    }
+
     if (CONFIG.ENABLE_DISCORD && isValidDiscordWebhook(webhookUrl)) {
-      var embeds = [];
+      var embedEntries = [];
 
       if (shouldSendMorningBriefing) {
         var classLines = [];
         for (var cIdx = 0; cIdx < Math.min(scan.todayClasses.length, 8); cIdx++) {
           var cls = scan.todayClasses[cIdx];
-          classLines.push('• \\x60' + (cls.startTime || '--:--') + '-' + (cls.endTime || '--:--') + '\\x60 **' + cls.title + '**' + (cls.room ? ' — \\x60' + cls.room + '\\x60' : ''));
+          classLines.push('• \\x60' + (cls.startTime || '--:--') + '-' + (cls.endTime || '--:--') + '\\x60 **' + truncateText(cls.title, 65, 'Class') + '**' + (cls.room && String(cls.room).trim() ? ' — \\x60' + truncateText(cls.room, 40, '') + '\\x60' : ''));
         }
         var mbFields = [
           {
             name: "Today's Schedule",
-            value: classLines.length > 0 ? classLines.join('\\n') : 'No scheduled classes today.',
+            value: classLines.length > 0 ? truncateText(classLines.join('\\n'), 1000, 'No scheduled classes today.') : 'No scheduled classes today.',
             inline: false
           }
         ];
@@ -1169,7 +1330,7 @@ function sendClassroomDigest() {
           var mbExamLines = [];
           for (var meIdx = 0; meIdx < Math.min(scan.upcomingExams.length, 4); meIdx++) {
             var mex = scan.upcomingExams[meIdx];
-            mbExamLines.push('• **' + truncateText(mex.subject, 55, 'Exam') + '** — \\x60' + mex.dateIso + '\\x60' + (mex.room ? ' (' + mex.room + ')' : ''));
+            mbExamLines.push('• **' + truncateText(mex.subject, 55, 'Exam') + '** — \\x60' + mex.dateIso + '\\x60' + (mex.room ? ' (' + truncateText(mex.room, 40, '') + ')' : ''));
           }
           mbFields.push({
             name: 'Upcoming Examinations',
@@ -1177,93 +1338,112 @@ function sendClassroomDigest() {
             inline: false
           });
         }
-        embeds.push({
-          title: 'Morning Briefing — ' + scan.todayIso,
-          url: CONFIG.DASHBOARD_URL,
-          description: '**' + scan.todayClasses.length + '** classes today  •  **' + scan.allOpenCourseworkCount + '** open tasks  •  **' + scan.upcomingExams.length + '** upcoming exams',
-          color: 5030794,
-          fields: mbFields,
-          footer: { text: 'Classroom Hub • Morning Briefing • ' + CONFIG.TIMEZONE },
-          timestamp: new Date().toISOString()
+        embedEntries.push({
+          keys: [briefingKey],
+          embed: {
+            title: 'Morning Briefing — ' + scan.todayIso,
+            url: CONFIG.DASHBOARD_URL,
+            description: '**' + scan.todayClasses.length + '** classes today  •  **' + scan.allOpenCourseworkCount + '** open tasks  •  **' + scan.upcomingExams.length + '** upcoming exams',
+            color: 5030794,
+            fields: mbFields,
+            footer: { text: 'Classroom Hub • Morning Briefing • ' + CONFIG.TIMEZONE },
+            timestamp: new Date().toISOString()
+          }
         });
       }
 
       for (var caIdx = 0; caIdx < Math.min(classAlerts.length, 5); caIdx++) {
         var ca = classAlerts[caIdx];
-        embeds.push({
-          title: 'Class in ' + ca.minsUntil + ' min — ' + truncateText(ca.cls.title, 180, 'Class'),
-          url: CONFIG.DASHBOARD_URL,
-          color: ca.isFinal5m ? 15026253 : 15051067,
-          fields: [
-            { name: 'Time', value: '\\x60' + (ca.cls.startTime || '--:--') + (ca.cls.endTime ? ' - ' + ca.cls.endTime : '') + '\\x60', inline: true },
-            { name: 'Room', value: ca.cls.room || 'TBA', inline: true },
-            { name: 'Course Code', value: ca.cls.courseCode || '-', inline: true }
-          ],
-          footer: { text: 'Classroom Hub • 24/7 Pre-Class Reminder' },
-          timestamp: new Date().toISOString()
+        embedEntries.push({
+          keys: [ca.dedupKey],
+          embed: {
+            title: 'Class in ' + ca.minsUntil + ' min — ' + truncateText(ca.cls.title, 180, 'Class'),
+            url: CONFIG.DASHBOARD_URL,
+            color: ca.isFinal5m ? 15026253 : 15051067,
+            fields: [
+              { name: 'Time', value: '\\x60' + (ca.cls.startTime || '--:--') + (ca.cls.endTime ? ' - ' + ca.cls.endTime : '') + '\\x60', inline: true },
+              { name: 'Room', value: truncateText(ca.cls.room, 120, 'TBA'), inline: true },
+              { name: 'Course Code', value: truncateText(ca.cls.courseCode, 64, '-'), inline: true }
+            ],
+            footer: { text: 'Classroom Hub • 24/7 Pre-Class Reminder' },
+            timestamp: new Date().toISOString()
+          }
         });
       }
 
       if (pendingAssignments.length > 0) {
         var hasCritical = false;
         var fields = [];
+        var includedPendingKeys = [];
         for (var idx = 0; idx < Math.min(pendingAssignments.length, 15); idx++) {
           var item = pendingAssignments[idx];
           if (item.isCritical || item.bucket === 'overdue') hasCritical = true;
-          var fieldTitle = truncateText(item.courseName + ' — ' + item.title, 250, 'Assignment');
+          var fieldTitle = truncateText(item.courseName + ' — ' + item.title, 200, 'Assignment');
           var linkPart = item.link ? ' • [Open in Classroom](' + item.link + ')' : '';
           var fieldVal = truncateText(
             'Deadline: **' + item.dueDate + '** (' + item.daysLeftLabel + ') | Not Submitted • ' + item.points + linkPart,
-            1000,
+            300,
             '-'
           );
           fields.push({ name: fieldTitle, value: fieldVal, inline: false });
+          includedPendingKeys.push(item.dedupKey);
         }
-        embeds.push({
-          title: 'Assignment Reminders (' + pendingAssignments.length + ')',
-          description: 'Pending coursework requiring attention • [Open Classroom Hub](' + CONFIG.DASHBOARD_URL + ')',
-          url: CONFIG.DASHBOARD_URL,
-          color: hasCritical ? 15026253 : 15051067,
-          fields: fields,
-          footer: { text: 'Classroom Hub • 24/7 Assignment Monitor' },
-          timestamp: new Date().toISOString()
+        embedEntries.push({
+          keys: includedPendingKeys,
+          embed: {
+            title: 'Assignment Reminders (' + pendingAssignments.length + ')',
+            description: 'Pending coursework requiring attention • [Open Classroom Hub](' + CONFIG.DASHBOARD_URL + ')',
+            url: CONFIG.DASHBOARD_URL,
+            color: hasCritical ? 15026253 : 15051067,
+            fields: fields,
+            footer: { text: 'Classroom Hub • 24/7 Assignment Monitor' },
+            timestamp: new Date().toISOString()
+          }
         });
       }
 
       for (var exIdx = 0; exIdx < Math.min(examAlerts.length, 5); exIdx++) {
         var ea = examAlerts[exIdx];
         var badge = ea.daysLeft === 0 ? 'EXAM TODAY' : ('Exam in ' + ea.daysLeft + 'd');
-        embeds.push({
-          title: '[' + badge + '] ' + truncateText(ea.exam.subject, 190, 'Examination'),
-          color: ea.daysLeft === 0 ? 15026253 : 15051067,
-          fields: [
-            { name: 'Date & Time', value: (ea.exam.dateLabel || ea.exam.dateIso) + '\\n\\x60' + (ea.exam.time || 'TBA') + '\\x60', inline: true },
-            { name: 'Room', value: ea.exam.room || 'TBA', inline: true },
-            { name: 'Seat', value: ea.exam.seat || 'Not assigned yet', inline: true }
-          ],
-          footer: { text: 'Classroom Hub • Examination Countdown' },
-          timestamp: new Date().toISOString()
+        embedEntries.push({
+          keys: [ea.dedupKey],
+          embed: {
+            title: '[' + badge + '] ' + truncateText(ea.exam.subject, 190, 'Examination'),
+            color: ea.daysLeft === 0 ? 15026253 : 15051067,
+            fields: [
+              { name: 'Date & Time', value: truncateText((ea.exam.dateLabel || ea.exam.dateIso) + '\\n\\x60' + (ea.exam.time || 'TBA') + '\\x60', 200, '-'), inline: true },
+              { name: 'Room', value: truncateText(ea.exam.room, 120, 'TBA'), inline: true },
+              { name: 'Seat', value: truncateText(ea.exam.seat, 120, 'Not assigned yet'), inline: true }
+            ],
+            footer: { text: 'Classroom Hub • Examination Countdown' },
+            timestamp: new Date().toISOString()
+          }
         });
       }
 
       if (newActivity.length > 0) {
         var actFields = [];
+        var includedActKeys = [];
         for (var nIdx = 0; nIdx < Math.min(newActivity.length, 15); nIdx++) {
           var actItem = newActivity[nIdx];
           var actLink = actItem.link ? ' ([Open](' + actItem.link + '))' : '';
           actFields.push({
-            name: truncateText('[' + actItem.kind + '] ' + actItem.courseName, 250, 'Course'),
-            value: truncateText(actItem.title + actLink, 1000, '-'),
+            name: truncateText('[' + actItem.kind + '] ' + actItem.courseName, 200, 'Course'),
+            value: truncateText(actItem.title + actLink, 300, '-'),
             inline: false
           });
+          includedActKeys.push(actItem.dedupKey);
         }
-        embeds.push({
-          title: 'New Classroom Activity (' + newActivity.length + ')',
-          url: CONFIG.DASHBOARD_URL,
-          color: 3899903,
-          fields: actFields,
-          footer: { text: 'Classroom Hub • New Classroom Activity' },
-          timestamp: new Date().toISOString()
+        embedEntries.push({
+          keys: includedActKeys,
+          embed: {
+            title: 'New Classroom Activity (' + newActivity.length + ')',
+            url: CONFIG.DASHBOARD_URL,
+            color: 3899903,
+            fields: actFields,
+            footer: { text: 'Classroom Hub • New Classroom Activity' },
+            timestamp: new Date().toISOString()
+          }
         });
       }
 
@@ -1285,7 +1465,7 @@ function sendClassroomDigest() {
           var wExamLines = [];
           for (var weIdx = 0; weIdx < Math.min(scan.upcomingExams.length, 5); weIdx++) {
             var wex = scan.upcomingExams[weIdx];
-            wExamLines.push('• **' + truncateText(wex.subject, 55, 'Exam') + '** — \\x60' + wex.dateIso + '\\x60' + (wex.room ? ' | Room: ' + wex.room : '') + (wex.seat ? ' | Seat: ' + wex.seat : ''));
+            wExamLines.push('• **' + truncateText(wex.subject, 55, 'Exam') + '** — \\x60' + wex.dateIso + '\\x60' + (wex.room ? ' | Room: ' + truncateText(wex.room, 40, '') : '') + (wex.seat ? ' | Seat: ' + truncateText(wex.seat, 40, '') : ''));
           }
           digestFields.push({
             name: 'Upcoming Examinations (' + scan.upcomingExams.length + ')',
@@ -1294,51 +1474,41 @@ function sendClassroomDigest() {
           });
         }
         if (shouldSendDailyDigest) {
-          embeds.push({
-            title: 'Daily Academic Summary — ' + scan.todayIso,
-            url: CONFIG.DASHBOARD_URL,
-            color: 5793266,
-            fields: digestFields,
-            footer: { text: 'Classroom Hub • Daily Digest • ' + CONFIG.TIMEZONE },
-            timestamp: new Date().toISOString()
+          embedEntries.push({
+            keys: [dailyKey],
+            embed: {
+              title: 'Daily Academic Summary — ' + scan.todayIso,
+              url: CONFIG.DASHBOARD_URL,
+              color: 5793266,
+              fields: digestFields,
+              footer: { text: 'Classroom Hub • Daily Digest • ' + CONFIG.TIMEZONE },
+              timestamp: new Date().toISOString()
+            }
           });
         }
         if (shouldSendWeeklyDigest) {
-          embeds.push({
-            title: 'Weekly Academic Report',
-            description: '**' + scan.allOpenCourseworkCount + '** open coursework item(s)  •  **' + scan.upcomingExams.length + '** upcoming exam(s)',
-            url: CONFIG.DASHBOARD_URL,
-            color: 5793266,
-            fields: digestFields,
-            footer: { text: 'Classroom Hub • 24/7 Weekly Academic Report • ' + CONFIG.TIMEZONE },
-            timestamp: new Date().toISOString()
+          embedEntries.push({
+            keys: [weeklyKey],
+            embed: {
+              title: 'Weekly Academic Report',
+              description: '**' + scan.allOpenCourseworkCount + '** open coursework item(s)  •  **' + scan.upcomingExams.length + '** upcoming exam(s)',
+              url: CONFIG.DASHBOARD_URL,
+              color: 5793266,
+              fields: digestFields,
+              footer: { text: 'Classroom Hub • 24/7 Weekly Academic Report • ' + CONFIG.TIMEZONE },
+              timestamp: new Date().toISOString()
+            }
           });
         }
       }
 
-      // Batch in groups of <=10 embeds to respect Discord API limits
-      var allDiscordOk = true;
-      for (var b = 0; b < embeds.length; b += 10) {
-        var res = postDiscordWebhookWithRetry(webhookUrl, {
-          username: 'Classroom Hub',
-          avatar_url: CONFIG.AVATAR_URL,
-          embeds: embeds.slice(b, b + 10)
-        });
-        if (!res.ok) {
-          allDiscordOk = false;
-          break;
-        }
-      }
-
-      if (allDiscordOk) {
+      // Pack embeds into batches respecting BOTH <=10 embeds AND <=5500 total chars (Discord 6000-char hard limit)
+      var batchRes = postDiscordEmbedBatches_(webhookUrl, embedEntries);
+      if (batchRes.deliveredAny) {
         deliveredAny = true;
-        if (shouldSendMorningBriefing) deliveredKeys.push(briefingKey);
-        if (shouldSendDailyDigest) deliveredKeys.push(dailyKey);
-        if (shouldSendWeeklyDigest) deliveredKeys.push(weeklyKey);
-        for (var ck = 0; ck < classAlerts.length; ck++) deliveredKeys.push(classAlerts[ck].dedupKey);
-        for (var m = 0; m < pendingAssignments.length; m++) deliveredKeys.push(pendingAssignments[m].dedupKey);
-        for (var p = 0; p < newActivity.length; p++) deliveredKeys.push(newActivity[p].dedupKey);
-        for (var x = 0; x < examAlerts.length; x++) deliveredKeys.push(examAlerts[x].dedupKey);
+        for (var dkIdx = 0; dkIdx < batchRes.deliveredKeys.length; dkIdx++) {
+          deliveredKeys.push(batchRes.deliveredKeys[dkIdx]);
+        }
       }
     }
 

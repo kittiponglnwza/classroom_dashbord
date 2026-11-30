@@ -1021,5 +1021,298 @@ describe('Classroom Hub — Personal Academic Assistant Notification Overhaul (2
       fireEvent.click(screen.getByTestId('quick-switch-cloud-authority-btn'));
       expect(getAlertSettings(email).deliveryAuthority).toBe('apps_script');
     });
+
+    it('still delivers Discord deadline, exam, weekly, and new-post alerts when Gmail sendEmail fails (default dual-channel mode)', async () => {
+      setEnableEmailAlerts(true, email);
+      vi.spyOn(GoogleRepository, 'sendEmail').mockRejectedValue(new Error('403 Insufficient Permission: gmail.send'));
+      const discordSpy = vi.spyOn(DiscordService, 'sendWebhook').mockResolvedValue({ ok: true, status: 204 });
+
+      const sundayEvening = new Date('2026-11-29T18:30:00+07:00');
+      const tasks = [
+        { id: 'hw-gmail-fail', title: 'Lab Due Today', course: 'OS', courseCode: 'CS301', status: 'todo', dueDate: '2026-11-29' }
+      ];
+
+      // 1. New-post digest must still deliver to Discord despite Gmail throwing
+      await NotificationService.evaluateNewPostDigest(
+        'tok',
+        email,
+        [{ id: 'new-post-1', title: 'Fresh HW', course: 'OS', creationTime: '2026-11-29T10:00:00+07:00' }],
+        [],
+        [],
+        [],
+        { now: sundayEvening }
+      );
+      expect(discordSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(discordSpy.mock.calls[0][1])).toContain('Fresh HW');
+
+      // 2. Main notification evaluator must still deliver Discord deadline + weekly digest despite Gmail throwing
+      await NotificationService.evaluateNotifications('tok', email, tasks, [], [], {
+        now: sundayEvening,
+        prevLastSync: '2026-11-28T10:00:00+07:00'
+      });
+      expect(discordSpy.mock.calls.length).toBeGreaterThanOrEqual(3);
+      const allDiscordText = JSON.stringify(discordSpy.mock.calls.map((c) => c[1]));
+      expect(allDiscordText).toContain('Lab Due Today');
+      expect(allDiscordText).toContain('Weekly Academic Report');
+    });
+
+    it('continues dispatching remaining Discord alerts if one candidate fails', async () => {
+      setEnableEmailAlerts(false, email);
+      const discordSpy = vi.spyOn(DiscordService, 'sendWebhook')
+        .mockRejectedValueOnce(Object.assign(new Error('Discord Webhook Error (400): Bad embed'), { status: 400, retryable: false }))
+        .mockResolvedValueOnce({ ok: true, status: 204 });
+
+      const now = new Date('2026-11-25T10:00:00+07:00');
+      const tasks = [
+        { id: 'bad-1', title: 'First Task', course: 'CS101', status: 'todo', dueDate: '2026-11-25' },
+        { id: 'good-2', title: 'Second Task', course: 'CS101', status: 'todo', dueDate: '2026-11-25' }
+      ];
+
+      await expect(
+        NotificationService.evaluateNotifications('tok', email, tasks, [], [], { now })
+      ).rejects.toThrow(/Bad embed/);
+
+      // Second task must STILL have been delivered despite First Task failing
+      expect(discordSpy).toHaveBeenCalledTimes(2);
+      const ledger = NotificationLedger.getAll(email);
+      expect(ledger['assignment:bad-1:due_today:2026-11-25']?.status).toBe(LEDGER_STATUS.FAILED_PERMANENT);
+      expect(ledger['assignment:good-2:due_today:2026-11-25']?.status).toBe(LEDGER_STATUS.DELIVERED);
+
+      // Replacing webhook clears FAILED_PERMANENT entries so retrying works
+      expect(NotificationLedger.clearFailedEntries(email)).toBe(1);
+      expect(NotificationLedger.getAll(email)['assignment:bad-1:due_today:2026-11-25']).toBeUndefined();
+      expect(NotificationLedger.getAll(email)['assignment:good-2:due_today:2026-11-25']?.status).toBe(LEDGER_STATUS.DELIVERED);
+    });
+
+    it('delivers SciBase official exam countdown alerts even after the 10-minute UI cache TTL expires', async () => {
+      const baseNow = new Date('2026-11-25T08:00:00+07:00');
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(baseNow);
+        examRepository.saveToCache(
+          email,
+          [
+            {
+              id: 'sci-ttl-1',
+              courseCode: '040613205',
+              courseName: 'Operating Systems',
+              date: '2026-11-26',
+              rawIsoDate: '2026-11-26',
+              time: '09:00-12:00',
+              room: '78-301',
+              seat: 'B12'
+            }
+          ],
+          [],
+          null
+        );
+
+        // Advance 30 minutes (> 10-minute UI TTL)
+        vi.setSystemTime(new Date(baseNow.getTime() + 30 * 60 * 1000));
+        // UI cache reports TTL-expired empty SciBase list as designed
+        expect(examRepository.getCachedExams(email).data.exams).toHaveLength(0);
+        // Notification helper still retains persisted SciBase exams
+        expect(examRepository.getStoredExamsForNotifications(email).data.exams).toHaveLength(1);
+
+        const discordSpy = vi.spyOn(DiscordService, 'sendWebhook').mockResolvedValue({ ok: true, status: 204 });
+        const summary = await NotificationService.evaluateScheduleTick(email, {
+          includeDeadlinesAndWeekly: true,
+          assignments: [],
+          schedule: [],
+          resources: [],
+          now: new Date(baseNow.getTime() + 30 * 60 * 1000)
+        });
+
+        expect(summary.sentCount).toBeGreaterThanOrEqual(1);
+        const allText = JSON.stringify(discordSpy.mock.calls.map((c) => c[1]));
+        expect(allText).toContain('Operating Systems');
+        expect(allText).toContain('B12');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('auto-enables Discord on first valid webhook entry, warns when paused, and runs live due-alert check', async () => {
+      const freshEmail = 'uxcheck@kmutnb.ac.th';
+      setActiveEmail(freshEmail);
+      saveToken('tok-ux', 3600);
+      saveProfile({ name: 'Tester', email: freshEmail }, freshEmail);
+      const discordSpy = vi.spyOn(DiscordService, 'sendWebhook').mockResolvedValue({ ok: true, status: 204 });
+
+      render(
+        <MemoryRouter initialEntries={['/settings?tab=discord']}>
+          <AuthProvider>
+            <SettingsProvider>
+              <ClassroomContext.Provider
+                value={{
+                  assignments: [
+                    {
+                      id: 'due-now-1',
+                      title: 'Immediate Due Lab',
+                      course: 'Algorithms',
+                      status: 'todo',
+                      dueDate: new Date().toISOString().slice(0, 10)
+                    }
+                  ],
+                  schedule: [],
+                  resources: []
+                }}
+              >
+                <Settings />
+              </ClassroomContext.Provider>
+            </SettingsProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      );
+
+      // Paste valid webhook for the first time -> discordEnabled automatically turns ON
+      const webhookInput = screen.getByPlaceholderText(/https:\/\/discord\.com\/api\/webhooks/i);
+      fireEvent.change(webhookInput, { target: { value: VALID_WEBHOOK } });
+      expect(getAlertSettings(freshEmail).discordEnabled).toBe(true);
+      expect(screen.queryByTestId('discord-paused-warning')).not.toBeInTheDocument();
+
+      // Manually pause Discord -> amber paused warning banner appears with 1-click re-enable
+      const masterSwitch = screen.getByRole('checkbox', { name: /auto-send alerts to discord|ส่งแจ้งเตือนเข้า discord อัตโนมัติ/i });
+      fireEvent.click(masterSwitch);
+      expect(getAlertSettings(freshEmail).discordEnabled).toBe(false);
+      expect(screen.getByTestId('discord-paused-warning')).toBeInTheDocument();
+
+      // Re-enable via 1-click banner button
+      fireEvent.click(screen.getByTestId('enable-discord-auto-btn'));
+      expect(getAlertSettings(freshEmail).discordEnabled).toBe(true);
+      expect(screen.queryByTestId('discord-paused-warning')).not.toBeInTheDocument();
+
+      // Click "Check due now" -> dispatches due assignment immediately
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('check-discord-due-now-btn'));
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(discordSpy).toHaveBeenCalled();
+    });
+
+    it('splits oversized Apps Script multi-embed batches under Discord 6000-char limit and caps PropertiesService values under 9KB', () => {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const [ty, tm, td] = todayIso.split('-').map(Number);
+
+      const script = getAppsScriptTemplate([], {
+        discordWebhookUrl: VALID_WEBHOOK,
+        embedWebhook: true,
+        enableDiscord: true,
+        dueToday: true,
+        notifyNewPosts: true,
+        morningBriefingEnabled: true,
+        morningBriefingTime: '00:00',
+        dailyDigestEnabled: true,
+        dailyDigestTime: '00:00',
+        schedule: [
+          { id: 's1', title: 'Distributed Systems', courseCode: 'CS401', day: 'mon', date: todayIso, startTime: '09:00', endTime: '12:00', room: '78-618' }
+        ]
+      });
+
+      const propsStore = {};
+      // Pre-seed 260 ledger keys to verify saveLedgerMap_ never exceeds Apps Script 9KB per-property limit
+      const oversizedSeed = {};
+      for (let i = 0; i < 260; i++) {
+        oversizedSeed[`assignment:old-coursework-item-${i}:due_today:2026-10-01`] = '2026-10-01T10:00:00.000Z';
+      }
+      propsStore.ch_ledger_v3_0 = JSON.stringify(oversizedSeed);
+
+      const fetchPayloads = [];
+      const hugeCourseWork = Array.from({ length: 15 }, (_, idx) => ({
+        id: `big-cw-${idx}`,
+        title: `Very Long Assignment Specification Title Number ${idx} With Extended Details And Requirements `.repeat(2),
+        dueDate: { year: ty, month: tm, day: td },
+        maxPoints: 100,
+        creationTime: new Date().toISOString(),
+        alternateLink: `https://classroom.google.com/c/1/a/${idx}`
+      }));
+
+      const runner = new Function(
+        'PropertiesService',
+        'Logger',
+        'Utilities',
+        'Session',
+        'UrlFetchApp',
+        'MailApp',
+        'Classroom',
+        `${script}\nreturn { sendClassroomDigest };`
+      )(
+        {
+          getScriptProperties: () => ({
+            getProperty: (k) => propsStore[k] || null,
+            setProperty: (k, v) => {
+              // Enforce real Google Apps Script 9 KB single-property quota!
+              if (String(v).length > 9000) {
+                throw new Error(`Argument too large: value (${String(v).length} bytes) for key ${k}`);
+              }
+              propsStore[k] = String(v);
+            },
+            deleteProperty: (k) => { delete propsStore[k]; }
+          })
+        },
+        { log: () => {} },
+        {
+          formatDate: (d, _tz, fmt) => {
+            if (fmt === 'yyyy-MM-dd') return todayIso;
+            if (fmt === 'HH:mm') return '10:00';
+            if (fmt === 'EEE') return 'Mon';
+            return '30 Nov 23:59';
+          },
+          sleep: () => {}
+        },
+        { getActiveUser: () => ({ getEmail: () => email }) },
+        {
+          fetch: (_url, opts) => {
+            const body = JSON.parse(opts.payload);
+            const totalChars = (body.embeds || []).reduce((sum, e) => {
+              let c = (e.title?.length || 0) + (e.description?.length || 0) + (e.footer?.text?.length || 0);
+              for (const f of e.fields || []) c += (f.name?.length || 0) + (f.value?.length || 0);
+              return sum + c;
+            }, 0);
+            if (totalChars > 6000) {
+              return { getResponseCode: () => 400, getContentText: () => '{"message":"Embed size exceeds maximum size of 6000"}' };
+            }
+            fetchPayloads.push({ body, totalChars });
+            return { getResponseCode: () => 204, getContentText: () => '' };
+          }
+        },
+        { sendEmail: () => {} },
+        {
+          Courses: {
+            list: () => ({ courses: [{ id: 'c-big', name: 'Advanced Distributed Computer Systems Engineering' }] }),
+            CourseWork: {
+              list: () => ({ courseWork: hugeCourseWork }),
+              StudentSubmissions: {
+                list: (_cid, _cwid, opts) => {
+                  if (!opts?.pageToken) {
+                    return {
+                      studentSubmissions: hugeCourseWork.slice(0, 8).map((w) => ({ courseWorkId: w.id, state: 'CREATED' })),
+                      nextPageToken: 'page-2'
+                    };
+                  }
+                  return {
+                    studentSubmissions: hugeCourseWork.slice(8).map((w) => ({ courseWorkId: w.id, state: 'CREATED' }))
+                  };
+                }
+              }
+            },
+            Announcements: { list: () => ({ announcements: [] }) }
+          }
+        }
+      );
+
+      runner.sendClassroomDigest();
+
+      // Must split into >= 2 batches, EVERY single POST strictly under Discord's 6000-char hard limit
+      expect(fetchPayloads.length).toBeGreaterThanOrEqual(2);
+      for (const p of fetchPayloads) {
+        expect(p.totalChars).toBeLessThanOrEqual(6000);
+        expect(p.body.embeds.length).toBeLessThanOrEqual(10);
+      }
+      // Every persisted PropertiesService key stays cleanly under 9 KB
+      for (const val of Object.values(propsStore)) {
+        expect(val.length).toBeLessThanOrEqual(9000);
+      }
+    });
   });
 });

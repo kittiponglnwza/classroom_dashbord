@@ -14,6 +14,7 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { DiscordService } from '../services/DiscordService';
+import { NotificationService } from '../services/NotificationService';
 import {
   triggerTestDiscord,
   triggerManualDiscordDigest,
@@ -147,10 +148,93 @@ export default function DiscordAssistantPanel({
   const mergedExams = useMemo(() => {
     void examCacheTick;
     if (!activeUserEmail) return [];
-    const cached = examRepository.getCachedExams(activeUserEmail);
+    const cached = examRepository.getStoredExamsForNotifications(activeUserEmail);
     if (!cached.success || !cached.data) return [];
     return getMergedExams(cached.data.exams || [], cached.data.manualExams || []);
   }, [activeUserEmail, examCacheTick]);
+
+  const handleCheckDueNow = async () => {
+    setFeedback({ text: '', type: '' });
+    if (!webhookValidation.valid) {
+      setFeedback({
+        text: isTh ? 'กรุณาใส่ลิงก์ Discord Webhook ที่ถูกต้องก่อน' : 'Enter a valid Discord Webhook URL first',
+        type: 'error'
+      });
+      return;
+    }
+    setBusyAction('check_due');
+    try {
+      const res = await NotificationService.evaluateScheduleTick(activeUserEmail, {
+        includeDeadlinesAndWeekly: true,
+        assignments: currentAssignments,
+        schedule: currentSchedule,
+        resources: currentResources
+      });
+      refreshNotificationData?.();
+      if (accessToken && activeUserEmail && res?.sentCount > 0) {
+        syncManager.queueSync(accessToken, activeUserEmail);
+      }
+
+      if (res?.skippedReason === 'discord_disabled') {
+        setFeedback({
+          text: isTh
+            ? 'ยังปิดสวิตช์แจ้งเตือนอัตโนมัติอยู่ — เปิดสวิตช์ด้านบนเพื่อให้ระบบส่งแจ้งเตือน'
+            : 'Auto-alerts are currently paused — turn on the master switch above first',
+          type: 'error'
+        });
+      } else if (res?.skippedReason === 'apps_script_authority') {
+        setFeedback({
+          text: isTh
+            ? 'ตั้งค่าเป็นโหมด Google Apps Script 24 ชม. อยู่ (หน้าเว็บจึงไม่ส่งซ้ำ) — ตรวจสอบการทำงานได้ที่ script.google.com หรือสลับกลับเป็นโหมดหน้าเว็บ'
+            : 'Delivery authority is set to 24/7 Google Apps Script only (browser auto-sends paused)',
+          type: 'error'
+        });
+      } else if (res?.sentCount > 0) {
+        setFeedback({
+          text: isTh
+            ? `ส่งแจ้งเตือนที่ถึงกำหนดเข้า Discord แล้ว ${res.sentCount} รายการ`
+            : `Delivered ${res.sentCount} due alert${res.sentCount > 1 ? 's' : ''} to Discord`,
+          type: 'success'
+        });
+      } else if (res?.failedCount > 0) {
+        setFeedback({
+          text: isTh
+            ? 'ส่งแจ้งเตือนเข้า Discord ไม่สำเร็จ กรุณาตรวจสอบข้อผิดพลาดด้านล่างและลิงก์ Webhook'
+            : 'Discord delivery failed — check the error message below and verify your Webhook URL',
+          type: 'error'
+        });
+      } else if (res?.deferredCount > 0) {
+        setFeedback({
+          text: isTh
+            ? `พบรายการที่ถึงเวลา ${res.deferredCount} รายการ แต่ถูกชะลอโดยโหมดห้ามรบกวน (Quiet Hours) หรือระดับความสำคัญขั้นต่ำ`
+            : `${res.deferredCount} due alert(s) deferred by Quiet Hours or Minimum Priority filter`,
+          type: 'error'
+        });
+      } else if (res?.alreadyHandledCount > 0) {
+        setFeedback({
+          text: isTh
+            ? 'เช็กแล้ว: แจ้งเตือนที่ถึงกำหนดในรอบนี้ถูกส่งไปก่อนหน้านี้แล้ว (กันส่งซ้ำ)'
+            : 'Checked: all due alerts for this window were already delivered earlier',
+          type: 'success'
+        });
+      } else {
+        setFeedback({
+          text: isTh
+            ? 'เช็กแล้ว: ยังไม่มีคาบเรียน งานใกล้ส่ง (7/3/1/0 วัน) หรือวันสอบที่ถึงรอบแจ้งเตือนในเวลานี้'
+            : 'Checked: no classes, assignment stages (7/3/1/0d), or exams are due right now',
+          type: 'success'
+        });
+      }
+    } catch (err) {
+      refreshNotificationData?.();
+      setFeedback({
+        text: (isTh ? 'ตรวจสอบไม่สำเร็จ: ' : 'Check failed: ') + (err?.message || 'Request failed'),
+        type: 'error'
+      });
+    } finally {
+      setBusyAction('');
+    }
+  };
 
   const runPreviewOrTest = async (actionKey, fn, successEn, successTh) => {
     setFeedback({ text: '', type: '' });
@@ -406,15 +490,56 @@ export default function DiscordAssistantPanel({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowRecentHistory((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-heading)] transition-colors cursor-pointer"
-            >
-              <History size={13} strokeWidth={1.5} />
-              <span>{showRecentHistory ? (isTh ? 'ซ่อนประวัติ' : 'Hide history') : (isTh ? 'ประวัติการส่ง' : 'Delivery history')}</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                data-testid="check-discord-due-now-btn"
+                disabled={isAnySending || !webhookValidation.valid}
+                onClick={handleCheckDueNow}
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--primary-bright)] hover:underline transition-colors cursor-pointer disabled:opacity-40"
+              >
+                <RefreshCw size={12} strokeWidth={1.5} className={busyAction === 'check_due' ? 'animate-spin' : ''} />
+                <span>
+                  {busyAction === 'check_due'
+                    ? (isTh ? 'กำลังเช็ก...' : 'Checking...')
+                    : (isTh ? 'เช็กแจ้งเตือนตอนนี้' : 'Check due now')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowRecentHistory((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-heading)] transition-colors cursor-pointer"
+              >
+                <History size={13} strokeWidth={1.5} />
+                <span>{showRecentHistory ? (isTh ? 'ซ่อนประวัติ' : 'Hide history') : (isTh ? 'ประวัติการส่ง' : 'Delivery history')}</span>
+              </button>
+            </div>
           </div>
+
+          {webhookValidation.valid && !alertSettings.discordEnabled && (
+            <div
+              data-testid="discord-paused-warning"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-xs text-amber-200"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <AlertCircle size={14} strokeWidth={1.5} className="shrink-0 text-amber-300" />
+                <span>
+                  {isTh
+                    ? 'พักการแจ้งเตือนอัตโนมัติอยู่ — ปุ่มทดสอบจะส่งได้ แต่ระบบจะไม่เตือนอัตโนมัติจนกว่าจะเปิดใช้งาน'
+                    : 'Auto-alerts are paused — test buttons work, but scheduled alerts will not fire until enabled'}
+                </span>
+              </span>
+              <button
+                type="button"
+                data-testid="enable-discord-auto-btn"
+                onClick={() => handleToggleSetting?.('discordEnabled')}
+                className="h-7 px-2.5 rounded-md bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/35 text-amber-100 text-[11px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                {isTh ? 'เปิดแจ้งเตือนอัตโนมัติ' : 'Enable auto-alerts'}
+              </button>
+            </div>
+          )}
 
           {/* Explicit Runtime Mode Indicator: Browser-open vs True 24/7 Cloud */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--surface)] border border-[var(--border)] px-3 py-2 text-xs">

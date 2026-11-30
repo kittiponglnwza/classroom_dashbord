@@ -66,6 +66,27 @@ export const examRepository = {
   },
 
   /**
+   * Returns persisted official + manual exams ignoring the 10-minute UI refresh TTL so
+   * background Discord/Gmail notifications never silently drop SciBase exams after 10 minutes.
+   */
+  getStoredExamsForNotifications(activeEmail: string): Result<ExamData, Error> {
+    try {
+      const rawData = StorageRepository.get<ExamData>(KEYS.exams, activeEmail, true);
+      if (!rawData) {
+        return Result.ok({ exams: [], manualExams: [], unlisted: null });
+      }
+      return Result.ok({
+        exams: Array.isArray(rawData.exams) ? rawData.exams : [],
+        manualExams: Array.isArray(rawData.manualExams) ? rawData.manualExams : [],
+        unlisted: rawData.unlisted ?? null
+      });
+    } catch (e) {
+      logger.error('Failed reading stored exams for notifications', e);
+      return Result.fail(e instanceof Error ? e : new Error(String(e)));
+    }
+  },
+
+  /**
    * Saves exams to cache
    */
   saveToCache(activeEmail: string, exams: Exam[], manualExams: ManualExam[], unlisted: UnlistedExamInfo | null): Result<boolean, Error> {

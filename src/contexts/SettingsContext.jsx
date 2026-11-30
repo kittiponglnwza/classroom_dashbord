@@ -12,6 +12,7 @@ import { StorageRepository } from '../repositories/StorageRepository';
 import { syncManager } from '../services/SyncManager';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { NotificationService } from '../services/NotificationService';
+import { DiscordService } from '../services/DiscordService';
 import { NotificationLedger } from '../services/notifications/NotificationLedger';
 import { getCookieConsent } from '../utils/cookieConsent';
 
@@ -171,19 +172,36 @@ export const SettingsProvider = ({ children }) => {
     syncManager.queueSync(accessToken, email);
     if (CALENDAR_SETTING_FIELDS.has(field)) {
       calendarSyncManager.queueSync(accessToken, email);
+    } else if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('classroom_hub_alert_settings_changed', { detail: { email, field } }));
     }
   }, [userEmail, accessToken]);
 
   const handleUpdateSetting = useCallback((field, value) => {
     const email = getActiveEmail() || userEmail;
     const current = alertSettingsRef.current || {};
-    const updated = normalizeCalendarSettings({ ...current, [field]: value });
+    const patch = { [field]: value };
+    if (field === 'discordWebhookUrl') {
+      const prevCheck = DiscordService.validateWebhookUrl(current.discordWebhookUrl || '');
+      const nextCheck = DiscordService.validateWebhookUrl(value || '');
+      if (!prevCheck.valid && nextCheck.valid && !current.discordEnabled) {
+        // Auto-enable Discord alerts when a valid webhook URL is configured for the first time
+        patch.discordEnabled = true;
+      }
+      if (nextCheck.valid && nextCheck.url !== prevCheck.url && email) {
+        // Switching to a new webhook URL clears previously permanently-failed ledger entries
+        NotificationLedger.clearFailedEntries(email);
+      }
+    }
+    const updated = normalizeCalendarSettings({ ...current, ...patch });
     alertSettingsRef.current = updated;
     setAlertSettingsState(updated);
     saveAlertSettings(updated, email);
     syncManager.queueSync(accessToken, email);
     if (CALENDAR_SETTING_FIELDS.has(field)) {
       calendarSyncManager.queueSync(accessToken, email);
+    } else if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('classroom_hub_alert_settings_changed', { detail: { email, field } }));
     }
   }, [userEmail, accessToken]);
 

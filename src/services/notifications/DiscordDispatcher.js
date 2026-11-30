@@ -149,7 +149,7 @@ export async function dispatchDiscordCandidate(
 
     logger.warn(`[Notify] Discord dispatch failed for ${candidate.eventKey}:`, DiscordService.scrubSecrets(discordErr?.message));
     if (rethrowOnFailure) throw discordErr;
-    return { sent: false, failed: true, retryable, reason: 'delivery_error' };
+    return { sent: false, failed: true, retryable, error: discordErr, reason: 'delivery_error' };
   }
 }
 
@@ -228,7 +228,7 @@ export async function runMorningBriefingPreview(toEmail, contextOverrides = {}, 
   const alertSettings = getAlertSettings(toEmail);
   const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
   const hiddenCourseIds = getHiddenCourses(toEmail);
-  const cachedExamsRes = examRepository.getCachedExams(toEmail);
+  const cachedExamsRes = examRepository.getStoredExamsForNotifications(toEmail);
   const examData = cachedExamsRes.success && cachedExamsRes.data ? cachedExamsRes.data : {};
 
   const { briefingCandidate } = evaluateScheduleAndBriefingCandidates({
@@ -317,7 +317,7 @@ export async function runExamCountdownPreview(toEmail, webhookUrlOverride = '') 
   const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
   const timeZone = normalizeTimezone(alertSettings.timezone);
   const nowParts = getZonedDateParts(new Date(), timeZone);
-  const cachedRes = examRepository.getCachedExams(toEmail);
+  const cachedRes = examRepository.getStoredExamsForNotifications(toEmail);
   const examData = cachedRes.success && cachedRes.data ? cachedRes.data : {};
   const merged = getMergedExams(examData.exams || [], examData.manualExams || [], {
     todayIso: nowParts?.dateStr,
@@ -363,7 +363,7 @@ export async function runWeeklyDigestPreview(toEmail, contextOverrides = {}, web
   const alertSettings = getAlertSettings(toEmail);
   const targetUrl = (webhookUrlOverride || alertSettings.discordWebhookUrl || '').trim();
   const hiddenCourseIds = getHiddenCourses(toEmail);
-  const cachedExamsRes = examRepository.getCachedExams(toEmail);
+  const cachedExamsRes = examRepository.getStoredExamsForNotifications(toEmail);
   const examData = cachedExamsRes.success && cachedExamsRes.data ? cachedExamsRes.data : {};
 
   const weekly = buildWeeklyDigestData({

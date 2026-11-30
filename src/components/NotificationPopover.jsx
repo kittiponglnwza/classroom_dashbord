@@ -710,6 +710,14 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
                   />
                 </div>
 
+                {discordCheck.valid && !alertSettings.discordEnabled && (
+                  <p className="text-[11px] text-amber-300 leading-snug">
+                    {lang === 'en'
+                      ? 'Auto-alerts are paused — check the box above so scheduled reminders send automatically.'
+                      : 'ยังปิดการส่งอัตโนมัติอยู่ — ติ๊กช่องด้านบนเพื่อให้ระบบส่งแจ้งเตือนอัตโนมัติ'}
+                  </p>
+                )}
+
                 {discordTelemetry?.lastErrorMessage && discordTelemetry.lastStatus !== 'delivered' && (
                   <p className="text-[11px] text-rose-300 break-words">
                     {discordTelemetry.lastErrorMessage}

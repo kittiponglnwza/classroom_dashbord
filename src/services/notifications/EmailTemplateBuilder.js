@@ -122,7 +122,7 @@ export function buildExamsHtml(toEmail, isWeeklyDigest = false, now = new Date()
   const emailKey = toEmail.toLowerCase().trim();
 
   try {
-    const cachedRes = examRepository.getCachedExams(emailKey);
+    const cachedRes = examRepository.getStoredExamsForNotifications(emailKey);
     if (!cachedRes.success || !cachedRes.data) return '';
 
     const today = new Date(now);
