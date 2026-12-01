@@ -290,15 +290,32 @@ export const syncClassroomAssignments = (apiAssignments, email) => {
   const merged = uniqueApiAssignments.map(apiAssign => {
     const localAssign = localAssignments.find(la => String(la.id) === String(apiAssign.id));
 
-    // Merge logic: preserve notes, status, and custom dueDate modifications
+    // Merge logic: preserve notes, status, custom dueDate, and cached submission on partial failure
     if (localAssign) {
       const apiStatus = apiAssign.status;
-      // Preserve local status if submissions fetch failed (apiStatus === null)
+      // Preserve local status & cached submission if submissions fetch failed (apiStatus === null)
+      const submissionsFetchFailed = apiStatus === null;
       const resolvedStatus = apiStatus === 'done'
         ? 'done'
         : (localAssign.status || apiStatus || 'todo');
+      const hasApiSubmission = Object.prototype.hasOwnProperty.call(apiAssign, 'submission');
+      const hasLocalSubmission = Object.prototype.hasOwnProperty.call(localAssign, 'submission');
+      const submissionFields = submissionsFetchFailed
+        ? {
+            ...(hasLocalSubmission ? { submission: localAssign.submission } : {}),
+            ...(localAssign.submissionState !== undefined ? { submissionState: localAssign.submissionState } : {})
+          }
+        : {
+            ...(hasApiSubmission
+              ? { submission: apiAssign.submission }
+              : (hasLocalSubmission ? { submission: localAssign.submission } : {})),
+            ...(apiAssign.submissionState !== undefined
+              ? { submissionState: apiAssign.submissionState }
+              : (localAssign.submissionState !== undefined ? { submissionState: localAssign.submissionState } : {}))
+          };
       return {
         ...apiAssign,
+        ...submissionFields,
         dueDate: localAssign.customDueDate ? localAssign.dueDate : apiAssign.dueDate,
         customDueDate: Boolean(localAssign.customDueDate),
         dueDateUpdatedAt: localAssign.dueDateUpdatedAt || undefined,

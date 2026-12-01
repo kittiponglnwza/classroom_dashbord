@@ -147,6 +147,105 @@ export class ClassroomService {
   }
 
   /**
+   * Map student submission attachments (Google Classroom Attachment schema: direct driveFile, youTubeVideo, link, form)
+   * @param {any[]} [rawAttachments=[]]
+   * @returns {{name: string, link: string, size: string, driveFileId?: string}[]}
+   */
+  static mapSubmissionAttachments(rawAttachments = []) {
+    const attachments = [];
+    const seenKeys = new Set();
+
+    (Array.isArray(rawAttachments) ? rawAttachments : []).forEach((att) => {
+      if (!att || typeof att !== 'object') return;
+      let name;
+      let rawLink;
+      let size;
+      let rawDriveId = '';
+
+      const driveFile = att.driveFile?.driveFile || att.driveFile;
+      const ytVideo = att.youTubeVideo || att.youtubeVideo;
+
+      if (driveFile && typeof driveFile === 'object') {
+        rawDriveId = String(driveFile.id || '').trim();
+        name = driveFile.title || 'Google Drive File';
+        rawLink = driveFile.alternateLink || (rawDriveId ? `https://drive.google.com/file/d/${encodeURIComponent(rawDriveId)}/view` : '');
+        size = 'Google Drive File';
+      } else if (att.link && typeof att.link === 'object') {
+        name = att.link.title || att.link.url || 'Attachment Link';
+        rawLink = att.link.url || '';
+        size = 'External Link';
+      } else if (ytVideo && typeof ytVideo === 'object') {
+        name = ytVideo.title || 'YouTube Video';
+        rawLink = ytVideo.alternateLink || '';
+        size = 'Video';
+      } else if (att.form && typeof att.form === 'object') {
+        name = att.form.title || 'Google Form';
+        rawLink = att.form.responseUrl || att.form.formUrl || '';
+        size = 'Google Form';
+      } else {
+        return;
+      }
+
+      const safeLink = sanitizeExternalUrl(rawLink);
+      if (rawLink && !safeLink) return;
+      const driveFileId = rawDriveId || extractDriveFileId(safeLink);
+      const dedupeKey = safeLink ? safeLink.toLowerCase() : (driveFileId ? `drive:${driveFileId}` : `name:${name.toLowerCase()}`);
+
+      if ((safeLink || name) && !seenKeys.has(dedupeKey)) {
+        attachments.push({
+          name,
+          link: safeLink || '',
+          size,
+          ...(driveFileId ? { driveFileId } : {})
+        });
+        seenKeys.add(dedupeKey);
+      }
+    });
+
+    return attachments;
+  }
+
+  /**
+   * Map a Google Classroom StudentSubmission resource into a compact serializable object
+   * @param {any} rawSubmission
+   * @returns {{state: string, late: boolean, assignedGrade?: number, updateTime?: string, alternateLink?: string, courseWorkType?: string, attachments: any[], answer?: string} | null}
+   */
+  static mapSubmission(rawSubmission) {
+    if (!rawSubmission || typeof rawSubmission !== 'object') return null;
+
+    const state = typeof rawSubmission.state === 'string' && rawSubmission.state
+      ? rawSubmission.state
+      : 'CREATED';
+    const late = Boolean(rawSubmission.late);
+    const assignedGrade = typeof rawSubmission.assignedGrade === 'number' && Number.isFinite(rawSubmission.assignedGrade)
+      ? rawSubmission.assignedGrade
+      : null;
+    const updateTime = typeof rawSubmission.updateTime === 'string' ? rawSubmission.updateTime : '';
+    const alternateLink = sanitizeExternalUrl(rawSubmission.alternateLink) || '';
+    const courseWorkType = typeof rawSubmission.courseWorkType === 'string' ? rawSubmission.courseWorkType : '';
+    const attachments = this.mapSubmissionAttachments(rawSubmission.assignmentSubmission?.attachments);
+
+    const shortAnswer = typeof rawSubmission.shortAnswerSubmission?.answer === 'string'
+      ? rawSubmission.shortAnswerSubmission.answer.trim()
+      : '';
+    const mcAnswer = typeof rawSubmission.multipleChoiceSubmission?.answer === 'string'
+      ? rawSubmission.multipleChoiceSubmission.answer.trim()
+      : '';
+    const answer = shortAnswer || mcAnswer;
+
+    return {
+      state,
+      late,
+      ...(assignedGrade !== null ? { assignedGrade } : {}),
+      ...(updateTime ? { updateTime } : {}),
+      ...(alternateLink ? { alternateLink } : {}),
+      ...(courseWorkType ? { courseWorkType } : {}),
+      attachments,
+      ...(answer ? { answer } : {})
+    };
+  }
+
+  /**
    * Fetch and consolidate Google Classroom courses, coursework, announcements, and materials.
    * Utilizes a sliding-window worker pool (concurrency = 5) and optionally skips hidden courses.
    * @param {string} accessToken
@@ -281,6 +380,7 @@ export class ClassroomService {
 
       const mappedAssignments = rawCW.map(cw => {
         const submission = submissionMap.get(cw.id);
+        const mappedSubmission = submissionsFailed ? undefined : this.mapSubmission(submission);
         let apiStatus = submissionsFailed ? null : 'todo';
         if (submission) {
           const state = submission.state;
@@ -313,6 +413,12 @@ export class ClassroomService {
           courseCode: courseDetails.code,
           dueDate: formattedDueDate,
           status: apiStatus,
+          ...(submissionsFailed
+            ? {}
+            : {
+                submissionState: mappedSubmission?.state || null,
+                submission: mappedSubmission
+              }),
           points: typeof cw.maxPoints === 'number' ? cw.maxPoints : null,
           description: cw.description || '',
           attachments: this.mapAttachments(cw.materials, cw.description),

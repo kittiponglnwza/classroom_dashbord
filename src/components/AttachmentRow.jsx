@@ -25,14 +25,19 @@ export default function AttachmentRow({
   const handleAskAi = () => {
     if (typeof window === 'undefined') return;
     const isAssignment = sourceKind === 'assignment';
+    const isSubmission = sourceKind === 'submission';
     const prompt =
       lang === 'en'
-        ? isAssignment
-          ? 'Summarize this assignment and what I need to do.'
-          : 'Summarize the key points from this file.'
-        : isAssignment
-          ? 'สรุปโจทย์และสิ่งที่ต้องทำจากไฟล์นี้ให้หน่อย'
-          : 'สรุปเนื้อหาสำคัญจากไฟล์นี้ให้หน่อย';
+        ? isSubmission
+          ? 'Review my submitted work in this file, summarize what I submitted, and suggest any improvements.'
+          : isAssignment
+            ? 'Summarize this assignment and what I need to do.'
+            : 'Summarize the key points from this file.'
+        : isSubmission
+          ? 'ช่วยตรวจงานที่ฉันส่งในไฟล์นี้ สรุปสิ่งที่ส่ง และแนะนำจุดที่ปรับปรุงได้หน่อย'
+          : isAssignment
+            ? 'สรุปโจทย์และสิ่งที่ต้องทำจากไฟล์นี้ให้หน่อย'
+            : 'สรุปเนื้อหาสำคัญจากไฟล์นี้ให้หน่อย';
 
     window.dispatchEvent(
       new CustomEvent('classroom_hub_open_assistant', {

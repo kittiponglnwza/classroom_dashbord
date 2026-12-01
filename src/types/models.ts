@@ -1,8 +1,21 @@
 export interface Attachment {
   name: string;
+  link?: string;
   size?: string;
   url?: string;
   type?: string;
+  driveFileId?: string;
+}
+
+export interface StudentSubmissionInfo {
+  state: 'NEW' | 'CREATED' | 'TURNED_IN' | 'RETURNED' | 'RECLAIMED_BY_STUDENT' | string;
+  late?: boolean;
+  assignedGrade?: number;
+  updateTime?: string;
+  alternateLink?: string;
+  courseWorkType?: string;
+  attachments: Attachment[];
+  answer?: string;
 }
 
 export interface Assignment {
@@ -12,6 +25,8 @@ export interface Assignment {
   courseCode: string;
   dueDate: string;
   status: 'todo' | 'doing' | 'done' | string;
+  submissionState?: string | null;
+  submission?: StudentSubmissionInfo | null;
   points: number;
   description: string;
   attachments: Attachment[];

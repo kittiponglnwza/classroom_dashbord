@@ -2,7 +2,8 @@ import { useState, useId } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   ArrowLeft, Calendar, Paperclip, Clock,
-  Award, BookOpen, ExternalLink, Trash2, Edit2, X
+  Award, BookOpen, ExternalLink, Trash2, Edit2, X,
+  ClipboardCheck, RefreshCw
 } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { getCourseBadgeColor } from '../utils/colors';
@@ -43,10 +44,49 @@ function toDatetimeLocalValue(dueDate) {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
 
+function formatSubmissionTimestamp(isoString, lang) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(lang === 'en' ? 'en-US' : 'th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function getSubmissionBadgeInfo(state, lang) {
+  switch (String(state || '').toUpperCase()) {
+    case 'RETURNED':
+      return {
+        label: t('submissionStateReturned', lang),
+        className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+      };
+    case 'TURNED_IN':
+      return {
+        label: t('submissionStateTurnedIn', lang),
+        className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+      };
+    case 'RECLAIMED_BY_STUDENT':
+      return {
+        label: t('submissionStateReclaimed', lang),
+        className: 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+      };
+    default:
+      return {
+        label: t('submissionStateAssigned', lang),
+        className: 'bg-[var(--app-bg)] text-[var(--text-secondary)] border-[var(--border)]'
+      };
+  }
+}
+
 export default function AssignmentDetail() {
   const { lang } = useSettings();
   const {
-    assignments, courseNotes = [], handleStatusChange, handleNotesChange,
+    assignments, courseNotes = [], isSyncing = false, syncClassroom,
+    handleStatusChange, handleNotesChange,
     handleDueDateChange, handleUpdateAssignment, handleDeleteAssignment,
     handleAddCourseNote, handleUpdateCourseNote, handleDeleteCourseNote
   } = useClassroom();
@@ -127,9 +167,18 @@ export default function AssignmentDetail() {
     );
   }
 
-  const { title, course, courseCode, dueDate, status, points, attachments, description, courseColor, googleLink } = assignment;
+  const { title, course, courseCode, dueDate, status, points, attachments, description, courseColor, googleLink, submission } = assignment;
   const safeGoogleLink = sanitizeExternalUrl(googleLink);
+  const safeSubmissionLink = sanitizeExternalUrl(submission?.alternateLink) || safeGoogleLink;
   const isCustomTask = String(id).startsWith('assign-');
+  const hasSubmissionProp = Object.prototype.hasOwnProperty.call(assignment, 'submission');
+  const showYourWork = !isCustomTask || Boolean(submission);
+  const submissionBadge = submission ? getSubmissionBadgeInfo(submission.state, lang) : null;
+  const submissionUpdatedText = submission?.updateTime ? formatSubmissionTimestamp(submission.updateTime, lang) : '';
+  const submittedAttachments = Array.isArray(submission?.attachments) ? submission.attachments : [];
+  const submittedAnswer = typeof submission?.answer === 'string' ? submission.answer.trim() : '';
+  const isTurnedInOrReturned = submission?.state === 'TURNED_IN' || submission?.state === 'RETURNED';
+  const hasAssignedGrade = typeof submission?.assignedGrade === 'number' && Number.isFinite(submission.assignedGrade);
 
   const getDaysLeft = () => {
     const state = calculateDueState(dueDate, status);
@@ -460,9 +509,13 @@ export default function AssignmentDetail() {
                       <div>
                         <span className="text-[11px] text-[var(--text-muted)] block">{t('gradeWeightLabel', lang)}</span>
                         <span className="text-xs font-mono font-medium text-[var(--text-heading)] tabular-nums">
-                          {typeof points === 'number'
-                            ? `${points} ${lang === 'en' ? 'Points' : 'คะแนน'}`
-                            : t('ungraded', lang)}
+                          {hasAssignedGrade
+                            ? (typeof points === 'number'
+                                ? `${submission.assignedGrade} / ${points} ${lang === 'en' ? 'Points' : 'คะแนน'}`
+                                : `${submission.assignedGrade} ${lang === 'en' ? 'Points' : 'คะแนน'}`)
+                            : typeof points === 'number'
+                              ? `${points} ${lang === 'en' ? 'Points' : 'คะแนน'}`
+                              : t('ungraded', lang)}
                         </span>
                       </div>
                     </div>
@@ -511,6 +564,146 @@ export default function AssignmentDetail() {
               </div>
             )}
           </div>
+
+          {showYourWork && (
+            <section
+              data-testid="your-work-section"
+              aria-label={t('yourWorkHeader', lang)}
+              className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 md:p-8 space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ClipboardCheck size={16} strokeWidth={1.5} className="text-[var(--primary-bright)] shrink-0" />
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-medium text-[var(--text-heading)] leading-tight">
+                      {t('yourWorkHeader', lang)}
+                    </h2>
+                    {submissionUpdatedText && (
+                      <p className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums mt-0.5">
+                        {t('submissionUpdatedAt', lang, { time: submissionUpdatedText })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {submissionBadge && (
+                    <span
+                      data-testid="submission-state-badge"
+                      className={`text-[11px] font-medium px-2.5 py-1 rounded-lg border ${submissionBadge.className}`}
+                    >
+                      {submissionBadge.label}
+                    </span>
+                  )}
+                  {submission?.late && (
+                    <span
+                      data-testid="submission-late-badge"
+                      className="text-[11px] font-medium px-2.5 py-1 rounded-lg border bg-rose-500/15 text-rose-400 border-rose-500/30"
+                    >
+                      {t('submissionLateBadge', lang)}
+                    </span>
+                  )}
+                  {hasAssignedGrade && (
+                    <span
+                      data-testid="submission-grade-badge"
+                      className="text-[11px] font-mono font-medium px-2.5 py-1 rounded-lg border bg-[var(--primary)]/15 text-[var(--primary-bright)] border-[var(--primary)]/30 tabular-nums"
+                    >
+                      {typeof points === 'number'
+                        ? `${submission.assignedGrade} / ${points}`
+                        : `${submission.assignedGrade} ${lang === 'en' ? 'pts' : 'คะแนน'}`}
+                    </span>
+                  )}
+                  {safeSubmissionLink && (
+                    <a
+                      href={safeSubmissionLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] bg-[var(--app-bg)] hover:bg-[var(--surface-hover)] border border-[var(--border)] px-2.5 h-7 rounded-lg transition-colors"
+                    >
+                      <span>{t('manageInClassroom', lang)}</span>
+                      <ExternalLink size={11} className="text-[var(--text-muted)]" />
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {!hasSubmissionProp || submission === undefined ? (
+                <div className="bg-[var(--app-bg)] border border-[var(--border)] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {t('submissionSyncPrompt', lang)}
+                  </p>
+                  {typeof syncClassroom === 'function' && (
+                    <button
+                      type="button"
+                      disabled={isSyncing}
+                      onClick={() => syncClassroom()}
+                      data-testid="submission-sync-button"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-white bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:opacity-50 px-3 h-8 rounded-lg transition-colors cursor-pointer shrink-0"
+                    >
+                      <RefreshCw size={13} strokeWidth={1.5} className={isSyncing ? 'animate-spin' : ''} />
+                      <span>{isSyncing ? t('syncing', lang) : t('sync', lang)}</span>
+                    </button>
+                  )}
+                </div>
+              ) : submission === null ? (
+                <p className="text-xs text-[var(--text-secondary)] bg-[var(--app-bg)] border border-[var(--border)] rounded-xl p-4">
+                  {t('submissionNotFound', lang)}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {submittedAnswer && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-medium text-[var(--text-heading)]">
+                        {t('submissionAnswerHeader', lang)}
+                      </h3>
+                      <p
+                        data-testid="submission-answer-text"
+                        className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-line bg-[var(--app-bg)] border border-[var(--border)] rounded-xl p-4"
+                      >
+                        {submittedAnswer}
+                      </p>
+                    </div>
+                  )}
+
+                  {submittedAttachments.length > 0 && (
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-medium text-[var(--text-heading)] flex items-center gap-2">
+                        <Paperclip size={14} strokeWidth={1.5} className="text-[var(--text-muted)]" />
+                        <span>{t('submissionFilesHeader', lang, { count: submittedAttachments.length })}</span>
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {submittedAttachments.map((file, i) => (
+                          <AttachmentRow
+                            key={file.link || file.driveFileId || `${file.name}-${i}`}
+                            attachment={file}
+                            course={course}
+                            courseId={assignment.courseId || ''}
+                            sourceTitle={title}
+                            sourceKind="submission"
+                            assignmentId={id}
+                            lang={lang}
+                            testIdPrefix="submission-attachment"
+                            index={i}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {!submittedAnswer && submittedAttachments.length === 0 && (
+                    <p
+                      data-testid="submission-empty-message"
+                      className="text-xs text-[var(--text-secondary)] bg-[var(--app-bg)] border border-[var(--border)] rounded-xl p-4"
+                    >
+                      {isTurnedInOrReturned
+                        ? t('submissionNoFilesTurnedIn', lang)
+                        : t('submissionEmptyAssigned', lang)}
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         <div className="min-w-0">

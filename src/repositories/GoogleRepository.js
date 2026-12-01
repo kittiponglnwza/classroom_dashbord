@@ -7,6 +7,9 @@ const MAX_PAGES = 50;
 const MATERIALS_FIELDS =
   'materials(driveFile(driveFile(id,title,alternateLink)),link(title,url),youtubeVideo(title,alternateLink),form(title,formUrl,responseUrl))';
 
+const SUBMISSION_ATTACHMENTS_FIELDS =
+  'attachments(driveFile(id,title,alternateLink),link(title,url),youTubeVideo(title,alternateLink),form(title,formUrl,responseUrl))';
+
 const COURSES_FIELDS = encodeURIComponent(
   'courses(id,name,section,descriptionHeading,room,courseState),nextPageToken'
 );
@@ -14,7 +17,7 @@ const COURSEWORK_FIELDS = encodeURIComponent(
   `courseWork(id,title,description,dueDate,dueTime,maxPoints,alternateLink,topicId,creationTime,updateTime,${MATERIALS_FIELDS}),nextPageToken`
 );
 const SUBMISSIONS_FIELDS = encodeURIComponent(
-  'studentSubmissions(courseWorkId,state),nextPageToken'
+  `studentSubmissions(courseWorkId,state,late,assignedGrade,updateTime,alternateLink,courseWorkType,assignmentSubmission(${SUBMISSION_ATTACHMENTS_FIELDS}),shortAnswerSubmission(answer),multipleChoiceSubmission(answer)),nextPageToken`
 );
 const ANNOUNCEMENTS_FIELDS = encodeURIComponent(
   `announcements(id,text,creationTime,alternateLink,${MATERIALS_FIELDS}),nextPageToken`
@@ -87,7 +90,7 @@ export const GoogleRepository = {
   },
 
   /**
-   * Fetch student submissions for a specific course (only courseWorkId + state)
+   * Fetch student submissions for a specific course (state, grade, attachments, and answers)
    */
   async fetchSubmissions(accessToken, courseId, options = {}) {
     const url = `${GOOGLE_CONFIG.classroomBaseUrl}/courses/${encodeURIComponent(courseId)}/courseWork/-/studentSubmissions?userId=me&pageSize=100&fields=${SUBMISSIONS_FIELDS}`;
