@@ -371,6 +371,43 @@ async function listRemoteHubEvents(tokenRef) {
   return { remoteByKey, unkeyedIds };
 }
 
+/** Read events from the user's primary Google Calendar for display in Schedule. */
+export async function fetchPrimaryCalendarEvents(accessToken, { timeMin, timeMax } = {}) {
+  if (!accessToken) return [];
+  const tokenRef = { token: accessToken, initialStoredToken: getToken() };
+  const events = [];
+  let pageToken = null;
+
+  do {
+    const url = new URL(CALENDAR_EVENTS_URL);
+    url.searchParams.set('singleEvents', 'true');
+    url.searchParams.set('orderBy', 'startTime');
+    url.searchParams.set('maxResults', '250');
+    if (timeMin) url.searchParams.set('timeMin', timeMin);
+    if (timeMax) url.searchParams.set('timeMax', timeMax);
+    if (pageToken) url.searchParams.set('pageToken', pageToken);
+
+    const data = await calendarRequest(tokenRef, url.toString());
+    for (const event of data?.items || []) {
+      if (!event?.id || event.status === 'cancelled') continue;
+      if (event.extendedProperties?.private?.chSource === SOURCE_TAG) continue;
+      const isAllDay = Boolean(event.start?.date);
+      events.push({
+        id: event.id,
+        title: event.summary?.trim() || '(No title)',
+        start: isAllDay ? event.start.date : event.start?.dateTime || '',
+        end: isAllDay ? event.end?.date || event.start.date : event.end?.dateTime || '',
+        isAllDay,
+        location: event.location || '',
+        htmlLink: event.htmlLink || '',
+      });
+    }
+    pageToken = data?.nextPageToken || null;
+  } while (pageToken);
+
+  return events;
+}
+
 async function deleteRemoteEventById(tokenRef, eventId, contextLabel) {
   try {
     await calendarRequest(tokenRef, `${CALENDAR_EVENTS_URL}/${eventId}`, { method: 'DELETE' });

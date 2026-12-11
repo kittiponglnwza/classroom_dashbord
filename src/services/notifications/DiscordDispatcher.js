@@ -20,8 +20,16 @@ import {
 } from './NotificationEngine';
 import { DiscordMessageBuilder } from './DiscordMessageBuilder';
 import { getZonedDateParts, normalizeTimezone } from './timeUtils';
+import { DISCORD_NOTIFICATIONS_ENABLED } from '../../config/notificationChannels';
+
+function assertDiscordEnabled() {
+  if (!DISCORD_NOTIFICATIONS_ENABLED) {
+    throw new Error('Discord notifications are temporarily paused.');
+  }
+}
 
 export async function sendDiscordAndTrack(targetUrl, payload, options = {}) {
+  assertDiscordEnabled();
   const res = await DiscordService.sendWebhook(targetUrl, payload, options);
   if (options.email && !res?.recordedTelemetry) {
     const emailKey = String(options.email).toLowerCase().trim();
@@ -51,6 +59,9 @@ export async function dispatchDiscordCandidate(
   now = new Date(),
   { rethrowOnFailure = false } = {}
 ) {
+  if (!DISCORD_NOTIFICATIONS_ENABLED) {
+    return { sent: false, deferred: false, reason: 'discord_disabled' };
+  }
   const nowMs = new Date(now).getTime();
 
   const gate = checkDeliveryGate(candidate.priority, alertSettings, now);

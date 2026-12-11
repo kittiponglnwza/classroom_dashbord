@@ -1,15 +1,13 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { useInRouterContext, useNavigate, useLocation } from 'react-router-dom';
-import { Bell, RefreshCw, ArrowUpRight, Calendar, Mail, MessageSquare } from 'lucide-react';
+import { Bell, RefreshCw, ArrowUpRight, Calendar, Mail } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
-import { triggerManualDigest, triggerTestEmail, triggerManualDiscordDigest, triggerTestDiscord } from '../utils/notifications';
-import { DiscordService } from '../services/DiscordService';
+import { triggerManualDigest, triggerTestEmail } from '../utils/notifications';
 import { syncManager } from '../services/SyncManager';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
-import DiscordWebhookInput from './DiscordWebhookInput';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
 function resolveNotificationTarget(log, assignments = []) {
@@ -58,7 +56,7 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
   const hasWorkspaceSession = Boolean(isLoggedIn || cachedMode);
   const {
     lang, emailAlerts, handleToggleAlerts, alertSettings, handleToggleSetting, handleUpdateSetting,
-    sundayTime, handleTimeChange, historyLogs, unreadCount = 0, dailyLimit, discordTelemetry = null, refreshNotificationData,
+    sundayTime, handleTimeChange, historyLogs, unreadCount = 0, dailyLimit, refreshNotificationData,
     handleMarkNotificationRead, handleMarkAllNotificationsRead
   } = useSettings();
   const classroom = useClassroom();
@@ -68,11 +66,8 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
   const [activeTab, setActiveTab] = useState('history');
   const [digestSending, setDigestSending] = useState(false);
   const [testSending, setTestSending] = useState(false);
-  const [discordDigestSending, setDiscordDigestSending] = useState(false);
-  const [discordTestSending, setDiscordTestSending] = useState(false);
   const deliveryTimeId = useId();
   const reminderValueId = useId();
-  const discordWebhookInputId = useId();
   const [calendarSyncState, setCalendarSyncState] = useState(calendarSyncManager.state);
   const [reminderDraft, setReminderDraft] = useState(null);
   const popoverRef = useRef(null);
@@ -200,72 +195,6 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
     }
   };
 
-  const handleSendDiscordDigestNow = async () => {
-    setUiFeedback({ text: '', type: '' });
-    const check = DiscordService.validateWebhookUrl(alertSettings.discordWebhookUrl || '');
-    if (!check.valid) {
-      setUiFeedback({
-        text: lang === 'en' ? 'Please enter a valid Discord Webhook URL first.' : 'กรุณาใส่ลิงก์ Discord Webhook ที่ถูกต้องก่อน',
-        type: 'error'
-      });
-      return;
-    }
-    setDiscordDigestSending(true);
-    try {
-      await triggerManualDiscordDigest(profile.email, assignments, check.url);
-      refreshNotificationData();
-      if (accessToken && profile.email) {
-        syncManager.queueSync(accessToken, profile.email);
-      }
-      setUiFeedback({
-        text: lang === 'en' ? 'Digest sent to Discord!' : 'ส่งสรุปงานไปที่ Discord เรียบร้อยแล้ว!',
-        type: 'success'
-      });
-    } catch (e) {
-      console.error(e);
-      setUiFeedback({
-        text: (lang === 'en' ? 'Discord failed: ' : 'ส่งเข้า Discord ไม่สำเร็จ: ') + e.message,
-        type: 'error'
-      });
-    } finally {
-      setDiscordDigestSending(false);
-    }
-  };
-
-  const handleSendTestDiscord = async () => {
-    setUiFeedback({ text: '', type: '' });
-    const check = DiscordService.validateWebhookUrl(alertSettings.discordWebhookUrl || '');
-    if (!check.valid) {
-      setUiFeedback({
-        text: lang === 'en' ? 'Please enter a valid Discord Webhook URL first.' : 'กรุณาใส่ลิงก์ Discord Webhook ที่ถูกต้องก่อน',
-        type: 'error'
-      });
-      return;
-    }
-    setDiscordTestSending(true);
-    try {
-      await triggerTestDiscord(profile.email, check.url);
-      refreshNotificationData();
-      if (accessToken && profile.email) {
-        syncManager.queueSync(accessToken, profile.email);
-      }
-      setUiFeedback({
-        text: lang === 'en' ? 'Test message sent to Discord!' : 'ส่งข้อความทดสอบไปที่ Discord เรียบร้อยแล้ว!',
-        type: 'success'
-      });
-    } catch (e) {
-      console.error(e);
-      setUiFeedback({
-        text: (lang === 'en' ? 'Discord failed: ' : 'ส่งเข้า Discord ไม่สำเร็จ: ') + e.message,
-        type: 'error'
-      });
-    } finally {
-      setDiscordTestSending(false);
-    }
-  };
-
-  const discordCheck = DiscordService.validateWebhookUrl(alertSettings.discordWebhookUrl || '');
-
   const calendarMaxVal = alertSettings.calendarReminderUnit === 'days'
     ? 28
     : alertSettings.calendarReminderUnit === 'hours'
@@ -285,7 +214,7 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
         <h3 id="notification-popover-title" className="font-medium text-xs text-[var(--text-heading)] flex items-center gap-2">
           <Bell size={14} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-          {lang === 'en' ? 'Gmail & Calendar Alerts' : 'การแจ้งเตือน Gmail และ Calendar'}
+          {lang === 'en' ? 'Google Calendar & Gmail Alerts' : 'การแจ้งเตือน Google Calendar และ Gmail'}
         </h3>
 
         {hasWorkspaceSession && (
@@ -469,10 +398,15 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
           )}
 
           {activeTab === 'settings' && (
-            <div className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
+            <div className="flex flex-col gap-4 max-h-[65vh] overflow-y-auto pr-1">
+              <p className="order-0 rounded-lg border border-[var(--primary)]/25 bg-[var(--primary)]/5 px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {lang === 'en'
+                  ? 'Google Calendar is the primary reminder channel. Its event alerts follow your Google Calendar account across devices.'
+                  : 'ใช้ Google Calendar เป็นช่องทางแจ้งเตือนหลัก การแจ้งเตือนของกิจกรรมจะซิงก์ผ่านบัญชี Google ไปยังอุปกรณ์ต่าง ๆ'}
+              </p>
               {/* Gmail Triggers Section */}
               {emailAlerts ? (
-                <div className="space-y-3.5 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3">
+                <div className="order-2 space-y-3.5 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3">
                   <span className="block text-xs font-medium text-[var(--text-heading)]">{t('triggersHeader', lang)}</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
                     {['due3Days', 'due1Day', 'dueToday', 'overdue1Day', 'newPosts'].map((field) => (
@@ -563,13 +497,13 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
                   </div>
                 </div>
               ) : (
-                <div className="text-center p-4 bg-[var(--app-bg)] rounded-lg border border-[var(--border)] text-[var(--text-secondary)] text-xs">
+                <div className="order-2 text-center p-4 bg-[var(--app-bg)] rounded-lg border border-[var(--border)] text-[var(--text-secondary)] text-xs">
                   {t('gmailDisabledMsg', lang)}
                 </div>
               )}
 
               {/* Independent Google Calendar Event Alerts Section */}
-              <div className="space-y-3 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3 text-left">
+              <div className="order-1 space-y-3 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3 text-left">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-[var(--text-heading)] flex items-center gap-1.5">
                     <Calendar size={13} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
@@ -656,101 +590,6 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
                 </div>
               </div>
 
-              {/* Independent Discord Webhook Alerts Section */}
-              <div className="space-y-3 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3 text-left">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[var(--text-heading)] flex items-center gap-1.5">
-                    <MessageSquare size={13} strokeWidth={1.5} className="text-[var(--text-secondary)]" />
-                    <span>{lang === 'en' ? 'Discord Webhook Alerts' : 'แจ้งเตือนผ่าน Discord Webhook'}</span>
-                  </span>
-                  <span className={`text-[11px] px-2 py-0.5 rounded-lg font-medium ${
-                    discordCheck.valid
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                      : (alertSettings.discordWebhookUrl || '').trim()
-                        ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                        : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border border-[var(--border)]'
-                  }`}>
-                    {discordCheck.valid
-                      ? (lang === 'en' ? 'Webhook Ready' : 'พร้อมใช้งาน')
-                      : (alertSettings.discordWebhookUrl || '').trim()
-                        ? (lang === 'en' ? 'Invalid URL' : 'ลิงก์ไม่ถูกต้อง')
-                        : (lang === 'en' ? 'Not Configured' : 'ยังไม่ตั้งค่า')}
-                  </span>
-                </div>
-
-                <label className="flex items-start gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(alertSettings.discordEnabled)}
-                    onChange={() => handleToggleSetting('discordEnabled')}
-                    className="w-3.5 h-3.5 rounded accent-[var(--primary)] cursor-pointer mt-0.5 shrink-0"
-                  />
-                  <div className="space-y-0.5">
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {lang === 'en' ? 'Enable Discord Webhook Notifications' : 'เปิดส่งแจ้งเตือนเข้า Discord อัตโนมัติ'}
-                    </span>
-                    <p className="text-[11px] text-[var(--text-muted)] leading-tight">
-                      {lang === 'en'
-                        ? 'Morning briefing, coursework reminders, exam countdowns, and digests'
-                        : 'สรุปตารางเช้า การบ้านใกล้ส่ง นับถอยหลังวันสอบ และประกาศใหม่'}
-                    </p>
-                  </div>
-                </label>
-
-                <div className="space-y-1.5">
-                  <label htmlFor={discordWebhookInputId} className="block text-[11px] text-[var(--text-secondary)] font-medium">
-                    {lang === 'en' ? 'Discord Webhook URL' : 'ลิงก์ Discord Webhook'}
-                  </label>
-                  <DiscordWebhookInput
-                    id={discordWebhookInputId}
-                    value={alertSettings.discordWebhookUrl || ''}
-                    onChange={(nextVal) => handleUpdateSetting('discordWebhookUrl', nextVal)}
-                    lang={lang}
-                    compact
-                  />
-                </div>
-
-                {discordCheck.valid && !alertSettings.discordEnabled && (
-                  <p className="text-[11px] text-amber-300 leading-snug">
-                    {lang === 'en'
-                      ? 'Auto-alerts are paused — check the box above so scheduled reminders send automatically.'
-                      : 'ยังปิดการส่งอัตโนมัติอยู่ — ติ๊กช่องด้านบนเพื่อให้ระบบส่งแจ้งเตือนอัตโนมัติ'}
-                  </p>
-                )}
-
-                {discordTelemetry?.lastErrorMessage && discordTelemetry.lastStatus !== 'delivered' && (
-                  <p className="text-[11px] text-rose-300 break-words">
-                    {discordTelemetry.lastErrorMessage}
-                  </p>
-                )}
-
-                <div className="pt-2 border-t border-[var(--border)] flex flex-col sm:flex-row gap-2">
-                  <button
-                    type="button"
-                    disabled={discordDigestSending || discordTestSending || !discordCheck.valid}
-                    onClick={handleSendDiscordDigestNow}
-                    className="flex-1 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-medium px-3 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
-                  >
-                    {discordDigestSending ? (
-                      <>
-                        <RefreshCw size={12} strokeWidth={1.5} className="animate-spin" />
-                        <span>{lang === 'en' ? 'Sending...' : 'กำลังส่ง...'}</span>
-                      </>
-                    ) : (
-                      <span>{lang === 'en' ? 'Send Discord Digest' : 'ส่งสรุปเข้า Discord'}</span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={discordTestSending || discordDigestSending || !discordCheck.valid}
-                    onClick={handleSendTestDiscord}
-                    className="bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-medium px-3 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 shrink-0"
-                  >
-                    {discordTestSending ? <RefreshCw size={12} strokeWidth={1.5} className="animate-spin text-[var(--text-secondary)]" /> : <MessageSquare size={12} strokeWidth={1.5} className="text-[var(--text-secondary)]" />}
-                    <span>{lang === 'en' ? 'Test Discord' : 'ทดสอบ Discord'}</span>
-                  </button>
-                </div>
-              </div>
             </div>
           )}
         </div>

@@ -15,6 +15,7 @@ import { NotificationService } from '../services/NotificationService';
 import { DiscordService } from '../services/DiscordService';
 import { NotificationLedger } from '../services/notifications/NotificationLedger';
 import { getCookieConsent } from '../utils/cookieConsent';
+import { DISCORD_NOTIFICATIONS_ENABLED } from '../config/notificationChannels';
 
 export const SettingsContext = createContext(null);
 
@@ -184,7 +185,7 @@ export const SettingsProvider = ({ children }) => {
     if (field === 'discordWebhookUrl') {
       const prevCheck = DiscordService.validateWebhookUrl(current.discordWebhookUrl || '');
       const nextCheck = DiscordService.validateWebhookUrl(value || '');
-      if (!prevCheck.valid && nextCheck.valid && !current.discordEnabled) {
+      if (DISCORD_NOTIFICATIONS_ENABLED && !prevCheck.valid && nextCheck.valid && !current.discordEnabled) {
         // Auto-enable Discord alerts when a valid webhook URL is configured for the first time
         patch.discordEnabled = true;
       }

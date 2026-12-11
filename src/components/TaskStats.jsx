@@ -84,14 +84,13 @@ const ExamCountdownCard = ({ exams = [], lang }) => {
       to="/exam-room"
       aria-label={accessibleLabel}
       className="relative overflow-hidden bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 flex flex-col justify-between gap-2.5 min-h-[152px] text-left transition-colors hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
-      style={{
-        backgroundImage: "url('/exam-countdown-bg.jpg')",
-        backgroundColor: 'var(--surface)',
-        backgroundPosition: 'right center',
-        backgroundRepeat: 'no-repeat',
-        backgroundSize: 'auto 100%',
-      }}
     >
+      <img
+        src="/exam-countdown-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full object-cover object-[58%_center]"
+      />
       <span aria-hidden="true" className="absolute inset-0 bg-[rgba(13,16,23,0.64)]" />
       <div className="relative z-10 flex flex-1 min-w-0 flex-col justify-between gap-2.5">
         <div className="flex items-center justify-between gap-2">
