@@ -342,13 +342,9 @@ export const ClassroomProvider = ({ children }) => {
         };
       }
 
-      const freshToken = getLatestToken();
       const prevAssignments = getAssignments(userEmail);
       const prevResources = getResources(userEmail);
       const prevTopics = getTopics(userEmail);
-      const cachedAssignmentIds = prevAssignments.map(a => a.id);
-      const cachedResourceIds = prevResources.map(r => r.id);
-      const lastSync = getLastSync(userEmail);
 
       // Granular per-feed preservation on partial Classroom API failure or intentionally skipped hidden courses
       const skippedSet = new Set(classroomData.skippedCourseIds || []);
