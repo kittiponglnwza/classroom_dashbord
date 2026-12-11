@@ -651,7 +651,7 @@ export function saveEventReminderOverrides(email, overrides) {
 
 function remindersForHubEvent(key, type, alertSettings, eventOverrides, map) {
   const explicit = eventOverrides[key];
-  if (explicit && typeof explicit === 'object' && Array.isArray(explicit.overrides)) return cloneReminders(explicit);
+  if (explicit && typeof explicit === 'object' && typeof explicit.useDefault === 'boolean' && Array.isArray(explicit.overrides)) return cloneReminders(explicit);
   const previous = map[key];
   // If the remote value diverges from our last-applied signature, preserve it as a Google Calendar override.
   if (previous?.googleReminderOverride) return cloneReminders(previous.googleReminderOverride);
@@ -787,7 +787,7 @@ export async function syncClassroomDataToCalendar(
     // Preserve Google Calendar reminder edits made after our previous sync.
     for (const { key, body } of desiredEvents) {
       const remote = (remoteByKey.get(key) || []).find((event) => event.id === map[key]?.eventId);
-      if (!remote?.reminders) continue;
+      if (!remote?.reminders || eventReminderOverrides[key]) continue;
       const remoteSig = reminderSignature(remote.reminders);
       if (!map[key]?.remindersSig || remoteSig !== map[key].remindersSig) {
         map[key] = { ...(map[key] || {}), googleReminderOverride: cloneReminders(remote.reminders) };
