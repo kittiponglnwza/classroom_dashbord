@@ -149,10 +149,6 @@ export default function Schedule() {
   const [showWeekendOverride, setShowWeekendOverride] = useState(false);
   const [calSyncState, setCalSyncState] = useState(calendarSyncManager.state);
   const [googleCalendarEvents, setGoogleCalendarEvents] = useState([]);
-  const [googleCalendars, setGoogleCalendars] = useState([]);
-  const [googleCalendarWarning, setGoogleCalendarWarning] = useState('');
-  const [googleCalendarLoading, setGoogleCalendarLoading] = useState(false);
-  const [googleCalendarError, setGoogleCalendarError] = useState('');
 
   const miniCalRef = useRef(null);
   const moreMenuRef = useRef(null);
