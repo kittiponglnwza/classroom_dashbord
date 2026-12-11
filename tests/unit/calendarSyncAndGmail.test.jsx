@@ -11,7 +11,7 @@ import { ClassroomContext } from '../../src/contexts/ClassroomContext';
 import NotificationPopover from '../../src/components/NotificationPopover';
 import {
   setActiveEmail, saveToken, saveProfile, setEnableEmailAlerts,
-  saveAlertSettings, saveDailyEmailLimit
+  saveAlertSettings
 } from '../../src/utils/storage';
 import { AppError } from '../../src/utils/errors';
 import { httpClient } from '../../src/utils/httpClient';
