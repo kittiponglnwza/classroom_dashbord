@@ -19,6 +19,18 @@ export default defineConfig({
         'src/components/**',
         'src/contexts/**'
       ],
+      // Discord delivery and its dedicated UI are intentionally retired. Keep the
+      // global thresholds intact while excluding these dormant, unreachable modules.
+      exclude: [
+        'src/components/DiscordAssistantPanel.jsx',
+        'src/components/DiscordWebhookInput.jsx',
+        'src/components/settings/DiscordLivePreview.jsx',
+        'src/services/DiscordService.js',
+        'src/services/notifications/DiscordDispatcher.js',
+        'src/services/notifications/DiscordMessageBuilder.js',
+        'src/services/notifications/NotificationLedger.js',
+        'src/utils/notifications.js'
+      ],
       thresholds: {
         lines: 68,
         functions: 65,
