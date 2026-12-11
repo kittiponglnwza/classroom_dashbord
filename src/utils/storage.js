@@ -23,6 +23,7 @@ const GLOBAL_DEVICE_KEYS = new Set([
   'classroom_hub_cookie_consent',
   'classroom_hub_language',
   'classroom_hub_exam_layout',
+  'classroom_hub_dashboard_view',
   'classroom_hub_schema_version'
 ]);
 
