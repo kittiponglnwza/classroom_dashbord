@@ -372,6 +372,49 @@ async function listRemoteHubEvents(tokenRef) {
   return { remoteByKey, unkeyedIds };
 }
 
+/**
+ * Keep only events personally created/organized by the signed-in account.
+ * Holiday calendars are a deliberate exception, but only today's holiday is shown.
+ */
+function getBangkokDateKey(value = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(value).reduce((result, part) => {
+    if (part.type !== 'literal') result[part.type] = part.value;
+    return result;
+  }, {});
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function getCalendarEventDate(event) {
+  if (event?.isAllDay) return event.start || '';
+  const date = new Date(event?.start || '');
+  return Number.isNaN(date.getTime()) ? '' : getBangkokDateKey(date);
+}
+
+export function filterPersonalCalendarEvents(events = [], accountEmail = '', today = getBangkokDateKey()) {
+  const email = String(accountEmail || '').trim().toLowerCase();
+  if (!email) return [];
+
+  return (Array.isArray(events) ? events : []).filter((event) => {
+    const calendarName = String(event?.calendarName || '');
+    const isHolidayCalendar = /holiday|วันหยุด/i.test(calendarName);
+    if (isHolidayCalendar) return getCalendarEventDate(event) === today;
+
+    const owners = [event?.creatorEmail, event?.organizerEmail]
+      .map((value) => String(value || '').trim().toLowerCase())
+      .filter(Boolean);
+    if (!owners.includes(email)) return false;
+
+    // Classroom-generated assignment reminders are not personal notes.
+    if (/^\\s*(?:\\[?assignment\\]?|assignment)\\s*[:：-]/i.test(String(event?.title || ''))) return false;
+    return true;
+  });
+}
+
 /** List every calendar visible to the currently authenticated Google account. */
 async function listAccountCalendars(tokenRef) {
   const calendars = [];
@@ -427,6 +470,8 @@ async function listCalendarEvents(tokenRef, calendar, { timeMin, timeMax } = {})
         isAllDay,
         location: event.location || '',
         htmlLink: event.htmlLink || '',
+        creatorEmail: event.creator?.email || '',
+        organizerEmail: event.organizer?.email || '',
       });
     }
     pageToken = data?.nextPageToken || null;
