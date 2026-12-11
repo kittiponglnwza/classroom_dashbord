@@ -28,7 +28,6 @@ The app uses the Google Identity Services (GIS) Token Client (`window.google.acc
 ## 3. XSS and URL Protections
 
 - **JSX escaping**: Classroom text and user notes in React are rendered through JSX's default text escaping; `dangerouslySetInnerHTML` is not used. The companion extension's toast in `extension/regContent.js` renders fixed strings and numeric counts inside a Shadow DOM root.
-- **Email MIME and HTML escaping**: Outbound Gmail messages in `NotificationService.js` and `GoogleRepository.js` escape all dynamic text with `escapeHtml()`, restrict course accent colors to a fixed hex allowlist (`getHexColor`), and strip `[\r\n]` from email headers.
 - **URL validation**: External links from Classroom, Drive, YouTube, Forms, and KMUTNB SciBase pass through `sanitizeExternalUrl()` (`src/utils/sanitize.js`), which rejects `javascript:`, `data:`, and non-HTTP(S) schemes. Both `https:` and `http:` are allowed so university links without TLS still open.
 
 ## 4. Retired Outbound Notification Integrations
