@@ -410,7 +410,7 @@ export function filterPersonalCalendarEvents(events = [], accountEmail = '', tod
     if (!owners.includes(email)) return false;
 
     // Classroom-generated assignment reminders are not personal notes.
-    if (/^\\s*(?:\\[?assignment\\]?|assignment)\\s*[:：-]/i.test(String(event?.title || ''))) return false;
+    if (/^\s*\[?assignment\]?\s*[:：-]/i.test(String(event?.title || ''))) return false;
     return true;
   });
 }
