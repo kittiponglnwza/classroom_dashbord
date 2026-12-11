@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { syncClassroomDataToCalendar, buildCalendarReminders, filterPersonalCalendarEvents } from '../../src/services/calendarSync';
+import { syncClassroomDataToCalendar, buildCalendarReminders, buildDefaultEventReminders, filterPersonalCalendarEvents } from '../../src/services/calendarSync';
 import { calendarSyncManager } from '../../src/services/CalendarSyncManager';
 import { NotificationService } from '../../src/services/NotificationService';
 import { GoogleRepository } from '../../src/repositories/GoogleRepository';
@@ -210,6 +210,49 @@ describe('Google Calendar Sync Deduplication, Reconciliation & Reminders', () =>
 
     expect(maxConcurrency).toBe(1);
     expect(remoteEvents).toHaveLength(1);
+  });
+
+  it('uses separate default reminder schedules for assignments and exams', () => {
+    expect(buildDefaultEventReminders('assignment')).toEqual({
+      useDefault: false,
+      overrides: [
+        { method: 'popup', minutes: 1440 },
+        { method: 'popup', minutes: 180 }
+      ]
+    });
+    expect(buildDefaultEventReminders('exam')).toEqual({
+      useDefault: false,
+      overrides: [
+        { method: 'popup', minutes: 10080 },
+        { method: 'popup', minutes: 1440 }
+      ]
+    });
+    expect(buildDefaultEventReminders('schedule')).toEqual({
+      useDefault: false,
+      overrides: []
+    });
+  });
+
+  it('converts date-only assignment deadlines to 23:59 so the 3-hour alert is accurate', async () => {
+    const postCalls = [];
+    vi.spyOn(httpClient, 'request').mockImplementation(async (url, opts = {}) => {
+      const method = (opts.method || 'GET').toUpperCase();
+      if (method === 'GET') return { items: [] };
+      if (method === 'POST') {
+        postCalls.push(JSON.parse(opts.body));
+        return { id: `created-${postCalls.length}` };
+      }
+      return {};
+    });
+
+    await syncClassroomDataToCalendar('token', email, {
+      assignments: [{ id: 'date-only', title: 'Date deadline', dueDate: '2026-12-20', status: 'todo' }]
+    });
+
+    const assignment = postCalls.find((event) => event.extendedProperties?.private?.chType === 'assignment');
+    expect(assignment.start).toEqual({ dateTime: '2026-12-20T23:59:00', timeZone: 'Asia/Bangkok' });
+    expect(assignment.end).toEqual({ dateTime: '2026-12-21T00:29:00', timeZone: 'Asia/Bangkok' });
+    expect(assignment.reminders.overrides.map((item) => item.minutes)).toEqual([1440, 180]);
   });
 
   it('supports 0-minute Calendar reminders and clamps values above 40320 minutes (28 days)', () => {
