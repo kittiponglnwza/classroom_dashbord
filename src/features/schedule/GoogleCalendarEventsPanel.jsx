@@ -46,7 +46,6 @@ function formatEventWhen(event, lang) {
 
 export default function GoogleCalendarEventsPanel({
   events = [],
-  calendars = [],
   warning = '',
   loading = false,
   error = '',
@@ -65,7 +64,6 @@ export default function GoogleCalendarEventsPanel({
             </h2>
             <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
               {t('googleCalendarEventsDescription', lang)}
-              {calendars.length > 0 ? ` · ${calendars.length} ${lang === 'th' ? 'ปฏิทินในบัญชีนี้' : 'calendars in this account'}` : ''}
             </p>
           </div>
         </div>
