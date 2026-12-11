@@ -284,12 +284,12 @@ function buildAssignmentEvent(assignment) {
     }
   } else {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedDue)) return null;
-    start = { date: trimmedDue };
+    // Date-only due dates are deadlines at 23:59 Bangkok time, not all-day events.
     const [y, m, d] = trimmedDue.split('-').map(Number);
     const nextDay = new Date(Date.UTC(y, m - 1, d + 1));
-    end = {
-      date: `${nextDay.getUTCFullYear()}-${String(nextDay.getUTCMonth() + 1).padStart(2, '0')}-${String(nextDay.getUTCDate()).padStart(2, '0')}`
-    };
+    const nextDayIso = `${nextDay.getUTCFullYear()}-${String(nextDay.getUTCMonth() + 1).padStart(2, '0')}-${String(nextDay.getUTCDate()).padStart(2, '0')}`;
+    start = { dateTime: `${trimmedDue}T23:59:00`, timeZone: TIMEZONE };
+    end = { dateTime: `${nextDayIso}T00:29:00`, timeZone: TIMEZONE };
   }
 
   return {
@@ -433,6 +433,7 @@ async function listAccountCalendars(tokenRef) {
         color: calendar.backgroundColor || '',
         primary: Boolean(calendar.primary),
         timeZone: calendar.timeZone || '',
+        accessRole: calendar.accessRole || 'reader',
       });
     }
     pageToken = data?.nextPageToken || null;
@@ -477,6 +478,49 @@ async function listCalendarEvents(tokenRef, calendar, { timeMin, timeMax } = {})
     pageToken = data?.nextPageToken || null;
   } while (pageToken);
   return events;
+}
+
+async function syncPersonalCalendarReminders(tokenRef, accountEmail) {
+  const calendars = await listAccountCalendars(tokenRef);
+  const now = Date.now();
+  const writable = calendars.filter((calendar) =>
+    ['owner', 'writer'].includes(calendar.accessRole) &&
+    !/holiday|วันหยุด/i.test(calendar.name)
+  );
+
+  await runWithConcurrency(writable, CALENDAR_SYNC_CONCURRENCY, async (calendar) => {
+    const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar.id)}/events`;
+    let pageToken = null;
+    do {
+      const url = new URL(endpoint);
+      url.searchParams.set('singleEvents', 'true');
+      url.searchParams.set('maxResults', '250');
+      url.searchParams.set('timeMin', new Date(now).toISOString());
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const data = await calendarRequest(tokenRef, url.toString());
+      for (const event of data?.items || []) {
+        if (!event?.id || event.status === 'cancelled' || event.recurringEventId) continue;
+        if (event.extendedProperties?.private?.chSource === SOURCE_TAG) continue;
+        const owners = [event.creator?.email, event.organizer?.email]
+          .map((value) => String(value || '').trim().toLowerCase()).filter(Boolean);
+        if (!owners.includes(accountEmail)) continue;
+        if (event.reminders && typeof event.reminders === 'object') continue;
+        const isAllDay = Boolean(event.start?.date);
+        const endValue = isAllDay ? event.end?.date : event.end?.dateTime;
+        const endMs = endValue ? Date.parse(endValue) : NaN;
+        if (Number.isFinite(endMs) && endMs <= now) continue;
+        const reminders = isAllDay
+          ? { useDefault: false, overrides: [{ method: 'popup', minutes: 3780 }] }
+          : { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] };
+        // Personal events: only change reminders. Never send title, time, or description.
+        await calendarRequest(tokenRef, `${endpoint}/${encodeURIComponent(event.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ reminders })
+        });
+      }
+      pageToken = data?.nextPageToken || null;
+    } while (pageToken);
+  });
 }
 
 export async function fetchAccountCalendarEvents(accessToken, { timeMin, timeMax } = {}) {
@@ -533,7 +577,7 @@ async function upsertEvent(tokenRef, key, body, map) {
         method: 'PATCH',
         body: JSON.stringify(body)
       });
-      map[key] = { eventId: existing.eventId, sig };
+      map[key] = { ...existing, eventId: existing.eventId, sig, remindersSig: reminderSignature(body.reminders) };
       return;
     } catch (err) {
       const isGone = err instanceof AppError && (err.code === 404 || err.code === 410);
@@ -550,25 +594,71 @@ async function upsertEvent(tokenRef, key, body, map) {
     body: JSON.stringify(body)
   });
   if (created && created.id) {
-    map[key] = { eventId: created.id, sig };
+    map[key] = { eventId: created.id, sig, remindersSig: reminderSignature(body.reminders) };
   }
 }
 
 export function buildCalendarReminders(alertSettings = {}) {
-  if (!alertSettings.calendarReminderEnabled) {
-    return { useDefault: false, overrides: [] };
-  }
+  if (!alertSettings.calendarReminderEnabled) return { useDefault: false, overrides: [] };
   const rawVal = parseInt(alertSettings.calendarReminderValue, 10);
   let minutes = Number.isFinite(rawVal) ? rawVal : 10;
   if (alertSettings.calendarReminderUnit === 'hours') minutes *= 60;
   else if (alertSettings.calendarReminderUnit === 'days') minutes *= 24 * 60;
   minutes = Math.min(Math.max(minutes, 0), MAX_CALENDAR_REMINDER_MINUTES);
-
-  return {
-    useDefault: false,
-    overrides: [{ method: 'popup', minutes }]
-  };
+  return { useDefault: false, overrides: [{ method: 'popup', minutes }] };
 }
+
+const DEFAULT_EVENT_REMINDERS = {
+  assignment: { useDefault: false, overrides: [{ method: 'popup', minutes: 1440 }, { method: 'popup', minutes: 180 }] },
+  exam: { useDefault: false, overrides: [{ method: 'popup', minutes: 10080 }, { method: 'popup', minutes: 1440 }] },
+};
+
+function cloneReminders(reminders) {
+  return reminders ? JSON.parse(JSON.stringify(reminders)) : { useDefault: false, overrides: [] };
+}
+
+export function buildDefaultEventReminders(type) {
+  return cloneReminders(DEFAULT_EVENT_REMINDERS[type] || { useDefault: false, overrides: [] });
+}
+
+function reminderSignature(reminders) {
+  return JSON.stringify(reminders || null);
+}
+
+function eventReminderOverrideKey(email) {
+  return `classroom_hub_calendar_reminder_overrides_${(email || '').toLowerCase().trim()}`;
+}
+
+export function getEventReminderOverrides(email) {
+  try {
+    const raw = StorageRepository.getScopedStorage().getItem(eventReminderOverrideKey(email));
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (error) {
+    logger.warn('[Calendar Sync] Failed to read event reminder overrides.', error);
+    return {};
+  }
+}
+
+export function saveEventReminderOverrides(email, overrides) {
+  try {
+    const safe = overrides && typeof overrides === 'object' && !Array.isArray(overrides) ? overrides : {};
+    StorageRepository.getScopedStorage().setItem(eventReminderOverrideKey(email), JSON.stringify(safe));
+  } catch (error) {
+    logger.error('[Calendar Sync] Failed to save event reminder overrides.', error);
+  }
+}
+
+function remindersForHubEvent(key, type, alertSettings, eventOverrides, map) {
+  const explicit = eventOverrides[key];
+  if (explicit && typeof explicit === 'object' && typeof explicit.useDefault === 'boolean' && Array.isArray(explicit.overrides)) return cloneReminders(explicit);
+  const previous = map[key];
+  // If the remote value diverges from our last-applied signature, preserve it as a Google Calendar override.
+  if (previous?.googleReminderOverride) return cloneReminders(previous.googleReminderOverride);
+  if (type === 'schedule') return buildCalendarReminders(alertSettings);
+  return DEFAULT_EVENT_REMINDERS[type] ? buildDefaultEventReminders(type) : buildCalendarReminders(alertSettings);
+}
+
 
 /**
  * Main entry point: pushes schedule entries, exams, and pending assignment due dates
@@ -587,7 +677,7 @@ export async function syncClassroomDataToCalendar(
   const map = loadEventMap(lowerEmail);
 
   const alertSettings = getAlertSettings(lowerEmail);
-  const reminders = buildCalendarReminders(alertSettings);
+  const eventReminderOverrides = getEventReminderOverrides(lowerEmail);
   const hiddenCourseIds = Array.isArray(hiddenCourses) ? hiddenCourses : getHiddenCourses(lowerEmail);
 
   const desiredEvents = [];
@@ -601,8 +691,9 @@ export async function syncClassroomDataToCalendar(
         ? buildOneOffTimedEvent(entry, 'schedule')
         : buildRecurringClassEvent(entry, allExams);
       if (!body) continue;
-      body.reminders = reminders;
-      desiredEvents.push({ key: `schedule:${entry.id}`, body });
+      const key = `schedule:${entry.id}`;
+      body.reminders = remindersForHubEvent(key, 'schedule', alertSettings, eventReminderOverrides, map);
+      desiredEvents.push({ key, body });
     } catch (err) {
       logger.warn('[Calendar Sync] Skipping invalid schedule entry:', entry?.id, err);
     }
@@ -615,8 +706,9 @@ export async function syncClassroomDataToCalendar(
       if (!normalized) continue;
       const body = buildOneOffTimedEvent(normalized, 'exam');
       if (!body) continue;
-      body.reminders = reminders;
-      desiredEvents.push({ key: `exam:${normalized.id}`, body });
+      const key = `exam:${normalized.id}`;
+      body.reminders = remindersForHubEvent(key, 'exam', alertSettings, eventReminderOverrides, map);
+      desiredEvents.push({ key, body });
     } catch (err) {
       logger.warn('[Calendar Sync] Skipping invalid exam entry:', ex?.id, err);
     }
@@ -630,8 +722,9 @@ export async function syncClassroomDataToCalendar(
     try {
       const body = buildAssignmentEvent(a);
       if (!body) continue;
-      body.reminders = reminders;
-      desiredEvents.push({ key: `assignment:${a.id}`, body });
+      const key = `assignment:${a.id}`;
+      body.reminders = remindersForHubEvent(key, 'assignment', alertSettings, eventReminderOverrides, map);
+      desiredEvents.push({ key, body });
     } catch (err) {
       logger.warn('[Calendar Sync] Skipping invalid assignment due date:', a?.id, err);
     }
@@ -665,7 +758,7 @@ export async function syncClassroomDataToCalendar(
           }
         }
         if (!map[key] || map[key].eventId !== keeper.id) {
-          map[key] = { eventId: keeper.id, sig: null };
+          map[key] = { ...(map[key] || {}), eventId: keeper.id, sig: null };
         }
       }
     }
@@ -690,10 +783,26 @@ export async function syncClassroomDataToCalendar(
       deleteRemoteEventById(tokenRef, eventId, label)
     );
 
+    // Preserve Google Calendar reminder edits made after our previous sync.
+    for (const { key, body } of desiredEvents) {
+      const remote = (remoteByKey.get(key) || []).find((event) => event.id === map[key]?.eventId);
+      if (!remote?.reminders || eventReminderOverrides[key]) continue;
+      const remoteSig = reminderSignature(remote.reminders);
+      if (!map[key]?.remindersSig || remoteSig !== map[key].remindersSig) {
+        map[key] = { ...(map[key] || {}), googleReminderOverride: cloneReminders(remote.reminders) };
+        body.reminders = cloneReminders(remote.reminders);
+      } else if (map[key]?.googleReminderOverride) {
+        delete map[key].googleReminderOverride;
+      }
+    }
+
     // 5. Upsert active events concurrently (unchanged signatures skip network immediately)
     await runWithConcurrency(desiredEvents, CALENDAR_SYNC_CONCURRENCY, ({ key, body }) =>
       upsertEvent(tokenRef, key, body, map)
     );
+
+    // Personal calendar entries are opt-in by ownership; only reminder fields are patched.
+    await syncPersonalCalendarReminders(tokenRef, lowerEmail);
 
     saveEventMap(lowerEmail, map);
     logger.info(`[Calendar Sync] Sync complete. ${activeKeys.size} events tracked.`);

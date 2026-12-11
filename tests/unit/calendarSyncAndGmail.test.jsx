@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { syncClassroomDataToCalendar, buildCalendarReminders, filterPersonalCalendarEvents } from '../../src/services/calendarSync';
+import { syncClassroomDataToCalendar, buildCalendarReminders, buildDefaultEventReminders, filterPersonalCalendarEvents } from '../../src/services/calendarSync';
 import { calendarSyncManager } from '../../src/services/CalendarSyncManager';
 import { NotificationService } from '../../src/services/NotificationService';
 import { GoogleRepository } from '../../src/repositories/GoogleRepository';
@@ -210,6 +210,85 @@ describe('Google Calendar Sync Deduplication, Reconciliation & Reminders', () =>
 
     expect(maxConcurrency).toBe(1);
     expect(remoteEvents).toHaveLength(1);
+  });
+
+  it('patches only reminders on writable personal events and skips recurring/read-only calendars', async () => {
+    const patchCalls = [];
+    vi.spyOn(httpClient, 'request').mockImplementation(async (url, opts = {}) => {
+      const method = (opts.method || 'GET').toUpperCase();
+      if (method === 'GET' && url.includes('privateExtendedProperty=chSource')) return { items: [] };
+      if (method === 'GET' && url.includes('/users/me/calendarList')) {
+        return { items: [
+          { id: 'owned', summary: 'Personal', accessRole: 'owner' },
+          { id: 'readonly', summary: 'Shared', accessRole: 'reader' },
+          { id: 'holidays', summary: 'Holidays in Thailand', accessRole: 'reader' }
+        ] };
+      }
+      if (method === 'GET' && url.includes('/calendars/owned/events')) {
+        return { items: [
+          { id: 'timed', start: { dateTime: '2026-12-20T10:00:00+07:00' }, end: { dateTime: '2026-12-20T11:00:00+07:00' }, creator: { email }, organizer: { email } },
+          { id: 'allday', start: { date: '2026-12-21' }, end: { date: '2026-12-22' }, creator: { email }, organizer: { email } },
+          { id: 'recurring-instance', recurringEventId: 'series', start: { dateTime: '2026-12-22T10:00:00+07:00' }, end: { dateTime: '2026-12-22T11:00:00+07:00' }, creator: { email } }
+        ] };
+      }
+      if (method === 'PATCH') {
+        patchCalls.push({ url, body: JSON.parse(opts.body) });
+        return { id: url.split('/').pop() };
+      }
+      return { items: [] };
+    });
+
+    await syncClassroomDataToCalendar('token', email, {});
+    expect(patchCalls).toHaveLength(2);
+    expect(patchCalls.map((call) => call.body)).toEqual([
+      { reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] } },
+      { reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 3780 }] } }
+    ]);
+    expect(patchCalls.every((call) => Object.keys(call.body).length === 1)).toBe(true);
+    expect(patchCalls.some((call) => call.url.includes('readonly'))).toBe(false);
+  });
+
+  it('uses separate default reminder schedules for assignments and exams', () => {
+    expect(buildDefaultEventReminders('assignment')).toEqual({
+      useDefault: false,
+      overrides: [
+        { method: 'popup', minutes: 1440 },
+        { method: 'popup', minutes: 180 }
+      ]
+    });
+    expect(buildDefaultEventReminders('exam')).toEqual({
+      useDefault: false,
+      overrides: [
+        { method: 'popup', minutes: 10080 },
+        { method: 'popup', minutes: 1440 }
+      ]
+    });
+    expect(buildDefaultEventReminders('schedule')).toEqual({
+      useDefault: false,
+      overrides: []
+    });
+  });
+
+  it('converts date-only assignment deadlines to 23:59 so the 3-hour alert is accurate', async () => {
+    const postCalls = [];
+    vi.spyOn(httpClient, 'request').mockImplementation(async (url, opts = {}) => {
+      const method = (opts.method || 'GET').toUpperCase();
+      if (method === 'GET') return { items: [] };
+      if (method === 'POST') {
+        postCalls.push(JSON.parse(opts.body));
+        return { id: `created-${postCalls.length}` };
+      }
+      return {};
+    });
+
+    await syncClassroomDataToCalendar('token', email, {
+      assignments: [{ id: 'date-only', title: 'Date deadline', dueDate: '2026-12-20', status: 'todo' }]
+    });
+
+    const assignment = postCalls.find((event) => event.extendedProperties?.private?.chType === 'assignment');
+    expect(assignment.start).toEqual({ dateTime: '2026-12-20T23:59:00', timeZone: 'Asia/Bangkok' });
+    expect(assignment.end).toEqual({ dateTime: '2026-12-21T00:29:00', timeZone: 'Asia/Bangkok' });
+    expect(assignment.reminders.overrides.map((item) => item.minutes)).toEqual([1440, 180]);
   });
 
   it('supports 0-minute Calendar reminders and clamps values above 40320 minutes (28 days)', () => {
