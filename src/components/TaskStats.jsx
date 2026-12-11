@@ -1,7 +1,33 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, ListTodo, ClipboardList, Timer } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { parseExamDate } from '../utils/examDate';
+
+const getExamTimes = (exam) => {
+  const examDate = parseExamDate(exam.rawIsoDate || exam.date);
+  if (!examDate) return { start: null, end: null };
+
+  const times = typeof exam.time === 'string'
+    ? exam.time.match(/(\d{1,2})[:.](\d{2})/g) || []
+    : [];
+  const toDateTime = (time) => {
+    if (!time) return null;
+    const [hours, minutes] = time.split(/[:.]/).map(Number);
+    if (hours > 23 || minutes > 59) return null;
+    const result = new Date(examDate);
+    result.setHours(hours, minutes, 0, 0);
+    return result;
+  };
+
+  return { start: toDateTime(times[0]), end: toDateTime(times[1]) };
+};
+
+const getExamSortTime = (exam) => {
+  const { start, end } = getExamTimes(exam);
+  const examDate = parseExamDate(exam.rawIsoDate || exam.date);
+  return (start || end || examDate)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+};
 
 const isExamStillUpcoming = (exam, now) => {
   const parsedDate = parseExamDate(exam.rawIsoDate || exam.date);
@@ -10,18 +36,105 @@ const isExamStillUpcoming = (exam, now) => {
   if (parsedDate > today) return true;
   if (parsedDate < today) return false;
   // On exam day: check whether exam end time has already elapsed
-  if (exam.time && typeof exam.time === 'string') {
-    const parts = exam.time.split(/[-–]/).map(s => s.trim());
-    const endMatch = parts[1]?.match(/^(\d{1,2})[:.](\d{2})$/);
-    if (endMatch) {
-      const endDt = new Date(
-        now.getFullYear(), now.getMonth(), now.getDate(),
-        parseInt(endMatch[1], 10), parseInt(endMatch[2], 10), 0, 0
-      );
-      return endDt >= now;
-    }
-  }
+  const { end } = getExamTimes(exam);
+  if (end) return end >= now;
   return true;
+};
+
+const ExamCountdownCard = ({ exams = [], lang }) => {
+  const [now, setNow] = useState(() => Date.now());
+  const currentDate = new Date(now);
+  const exam = exams
+    .filter((candidate) => isExamStillUpcoming(candidate, currentDate))
+    .sort((a, b) => getExamSortTime(a) - getExamSortTime(b))[0] || null;
+  const examTimes = exam ? getExamTimes(exam) : { start: null, end: null };
+  const isInProgress = Boolean(examTimes.start && examTimes.end
+    && now >= examTimes.start.getTime() && now < examTimes.end.getTime());
+  const targetTime = isInProgress
+    ? examTimes.end?.getTime()
+    : (examTimes.start || examTimes.end)?.getTime();
+  const remainingSeconds = Number.isFinite(targetTime)
+    ? Math.max(0, Math.floor((targetTime - now) / 1000))
+    : null;
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  const weeks = remainingSeconds === null ? 0 : Math.floor(remainingSeconds / 604800);
+  const days = remainingSeconds === null ? 0 : Math.floor((remainingSeconds % 604800) / 86400);
+  const hours = remainingSeconds === null ? 0 : Math.floor((remainingSeconds % 86400) / 3600);
+  const minutes = remainingSeconds === null ? 0 : Math.floor((remainingSeconds % 3600) / 60);
+  const seconds = remainingSeconds === null ? 0 : remainingSeconds % 60;
+  const unitLabels = lang === 'en'
+    ? { weeks: 'wk', days: 'days', hours: 'hrs', minutes: 'min', seconds: 'sec' }
+    : { weeks: 'สัปดาห์', days: 'วัน', hours: 'ชม.', minutes: 'นาที', seconds: 'วิ' };
+  const countdownDescription = remainingSeconds === null
+    ? (lang === 'en' ? 'Exam time unavailable' : 'ยังไม่ระบุเวลาสอบ')
+    : (isInProgress
+      ? (lang === 'en' ? 'Exam ends in' : 'หมดเวลาสอบในอีก')
+      : (lang === 'en' ? 'Time remaining' : 'เหลือเวลา'));
+  const accessibleLabel = exam
+    ? `${lang === 'en' ? 'Exam Countdown for' : 'นับถอยหลังสอบวิชา'} ${exam.courseName || ''}. ${countdownDescription}`
+    : (lang === 'en' ? 'No upcoming exam' : 'ไม่มีสอบที่กำลังจะมาถึง');
+
+  return (
+    <Link
+      to="/exam-room"
+      aria-label={accessibleLabel}
+      className="relative overflow-hidden bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 min-h-[132px] text-left transition-[border-color,transform] hover:border-[var(--primary-bright)] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
+      style={{
+        backgroundImage: "linear-gradient(105deg, rgba(13, 16, 23, 0.94) 0%, rgba(13, 16, 23, 0.83) 52%, rgba(13, 16, 23, 0.52) 100%), url('/exam-countdown-bg.jpg')",
+        backgroundPosition: 'center 43%',
+        backgroundSize: 'cover',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-white/80 font-normal truncate">
+          {lang === 'en' ? 'Exam Countdown' : 'นับถอยหลังสอบ'}
+        </p>
+        <Timer size={16} strokeWidth={1.5} className="text-[var(--primary-bright)] shrink-0" />
+      </div>
+
+      {exam ? (
+        <div className="min-w-0">
+          <p className="text-[10px] text-white/65 mb-1">{countdownDescription}</p>
+          {remainingSeconds === null ? (
+            <p className="text-xl font-medium text-white leading-tight">
+              {lang === 'en' ? 'Time not set' : 'ไม่มีเวลาสอบ'}
+            </p>
+          ) : (
+            <>
+              <div className="flex items-baseline gap-1.5 text-white leading-none tabular-nums">
+                <span className="text-[22px] sm:text-2xl font-semibold">{weeks}</span>
+                <span className="text-[10px] text-white/75 mr-1">{unitLabels.weeks}</span>
+                <span className="text-[22px] sm:text-2xl font-semibold">{days}</span>
+                <span className="text-[10px] text-white/75">{unitLabels.days}</span>
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5 font-mono text-[15px] sm:text-base font-medium text-white tabular-nums">
+                <span>{String(hours).padStart(2, '0')}</span>
+                <span className="text-white/55 text-[10px]">{unitLabels.hours}</span>
+                <span className="text-white/65">:</span>
+                <span>{String(minutes).padStart(2, '0')}</span>
+                <span className="text-white/55 text-[10px]">{unitLabels.minutes}</span>
+                <span className="text-white/65">:</span>
+                <span>{String(seconds).padStart(2, '0')}</span>
+                <span className="text-white/55 text-[10px]">{unitLabels.seconds}</span>
+              </div>
+            </>
+          )}
+          <p className="text-[11px] text-white/75 truncate mt-1.5" title={exam.courseName}>
+            {exam.courseName}
+          </p>
+        </div>
+      ) : (
+        <p className="text-2xl font-medium text-white leading-none">
+          {lang === 'en' ? 'No Exam' : 'ไม่มีสอบ'}
+        </p>
+      )}
+    </Link>
+  );
 };
 
 const TaskStats = React.memo(function TaskStats({ assignments = [], lang = 'en', exams = [] }) {
@@ -31,41 +144,6 @@ const TaskStats = React.memo(function TaskStats({ assignments = [], lang = 'en',
   const done = actionable.filter(a => a.status === 'done').length;
 
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-
-  let examCountdownStr = lang === 'en' ? 'No Exam' : 'ไม่มีสอบ';
-  let closestExamName = '';
-
-  if (exams && exams.length > 0) {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    const upcomingExams = exams.filter(exam => isExamStillUpcoming(exam, now));
-
-    upcomingExams.sort((a, b) => {
-      const dateA = parseExamDate(a.rawIsoDate || a.date) || new Date(8640000000000000);
-      const dateB = parseExamDate(b.rawIsoDate || b.date) || new Date(8640000000000000);
-      return dateA - dateB;
-    });
-
-    if (upcomingExams.length > 0) {
-      const closest = upcomingExams[0];
-      const targetDate = parseExamDate(closest.rawIsoDate || closest.date);
-
-      if (targetDate) {
-        closestExamName = closest.courseName;
-        const diffTime = targetDate - today;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-        if (diffDays === 0) {
-          examCountdownStr = lang === 'en' ? 'Today' : 'วันนี้';
-        } else if (diffDays === 1) {
-          examCountdownStr = lang === 'en' ? 'Tomorrow' : 'พรุ่งนี้';
-        } else {
-          examCountdownStr = lang === 'en' ? `${diffDays} days` : `${diffDays} วัน`;
-        }
-      }
-    }
-  }
 
   const stats = [
     {
@@ -81,54 +159,50 @@ const TaskStats = React.memo(function TaskStats({ assignments = [], lang = 'en',
       accent: false,
     },
     {
-      label: lang === 'en' ? 'Exam Countdown' : 'นับถอยหลังสอบ',
-      value: examCountdownStr,
-      subValue: closestExamName ? (lang === 'en' ? `for ${closestExamName}` : `วิชา ${closestExamName}`) : '',
-      icon: Timer,
-      accent: Boolean(closestExamName),
-    },
-    {
       label: t('completed', lang),
       value: done,
       icon: CheckCircle2,
       accent: false,
     }
   ];
+  const renderStat = (stat) => {
+    const Icon = stat.icon;
+    return (
+      <div
+        key={stat.label}
+        className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-[var(--text-secondary)] font-normal truncate">{stat.label}</p>
+          <Icon
+            size={16}
+            strokeWidth={1.5}
+            className={stat.accent ? 'text-[var(--primary-bright)] shrink-0' : 'text-[var(--text-muted)] shrink-0'}
+          />
+        </div>
+        <div className="min-w-0">
+          <h4
+            className="text-2xl sm:text-[28px] font-medium text-[var(--text-heading)] leading-none tabular-nums truncate"
+            title={String(stat.value)}
+          >
+            {stat.value}
+          </h4>
+          {stat.subValue && (
+            <p className="text-[11px] text-[var(--text-muted)] truncate mt-2" title={stat.subValue}>
+              {stat.subValue}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <div
-              key={stat.label}
-              className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-[var(--text-secondary)] font-normal truncate">{stat.label}</p>
-                <Icon
-                  size={16}
-                  strokeWidth={1.5}
-                  className={stat.accent ? 'text-[var(--primary-bright)] shrink-0' : 'text-[var(--text-muted)] shrink-0'}
-                />
-              </div>
-              <div className="min-w-0">
-                <h4
-                  className="text-2xl sm:text-[28px] font-medium text-[var(--text-heading)] leading-none tabular-nums truncate"
-                  title={String(stat.value)}
-                >
-                  {stat.value}
-                </h4>
-                {stat.subValue && (
-                  <p className="text-[11px] text-[var(--text-muted)] truncate mt-2" title={stat.subValue}>
-                    {stat.subValue}
-                  </p>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {stats.slice(0, 2).map(renderStat)}
+        <ExamCountdownCard exams={exams} lang={lang} />
+        {stats.slice(2).map(renderStat)}
       </div>
 
       <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
