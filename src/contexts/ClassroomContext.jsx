@@ -14,7 +14,6 @@ import { ClassroomService } from '../services/ClassroomService';
 import { syncManager } from '../services/SyncManager';
 import { clearDriveSyncCache } from '../services/driveSync';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
-import { NotificationService } from '../services/NotificationService';
 import { examRepository } from '../repositories/examRepository';
 import { isKmutnbEmail } from '../utils/accountMode';
 import { getCookieConsent } from '../utils/cookieConsent';
@@ -168,53 +167,6 @@ export const ClassroomProvider = ({ children }) => {
   // Handle Background Polling
   useBackgroundSync(isLoggedIn, accessToken);
 
-  // Periodic local academic assistant tick (Morning Briefing, Pre-Class reminders, Daily/Weekly Digests, & Midnight Deadlines)
-  // Runs even when the tab is in the background (`document.hidden`) or in Remember-Me cached workspace mode.
-  useEffect(() => {
-    if (!hasWorkspaceSession || typeof window === 'undefined') return;
-    const runScheduleCheck = () => {
-      const activeEmail = getActiveEmail() || rememberedAccount?.email || '';
-      if (!activeEmail) return;
-      const storedExamsRes = examRepository.getStoredExamsForNotifications(activeEmail);
-      const hasStoredExams =
-        storedExamsRes.success &&
-        storedExamsRes.data &&
-        ((storedExamsRes.data.exams?.length || 0) > 0 || (storedExamsRes.data.manualExams?.length || 0) > 0);
-      const hasAnyAcademicData = Boolean(
-        getLastSync(activeEmail) ||
-          getSchedule(activeEmail).length > 0 ||
-          getAssignments(activeEmail).length > 0 ||
-          hasStoredExams
-      );
-      if (!hasAnyAcademicData) return;
-      NotificationService.evaluateScheduleTick(activeEmail, {
-        includeDeadlinesAndWeekly: true
-      }).catch((err) => {
-        logger.debug('[Notify] Schedule tick skipped:', err?.message || err);
-      });
-    };
-    const initialTimerId = setTimeout(runScheduleCheck, 1500);
-    const intervalId = setInterval(runScheduleCheck, 60000);
-    const handleWakeCheck = () => {
-      if (typeof document === 'undefined' || !document.hidden) {
-        runScheduleCheck();
-      }
-    };
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', handleWakeCheck);
-    }
-    window.addEventListener('online', runScheduleCheck);
-    window.addEventListener('classroom_hub_alert_settings_changed', runScheduleCheck);
-    return () => {
-      clearTimeout(initialTimerId);
-      clearInterval(intervalId);
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', handleWakeCheck);
-      }
-      window.removeEventListener('online', runScheduleCheck);
-      window.removeEventListener('classroom_hub_alert_settings_changed', runScheduleCheck);
-    };
-  }, [hasWorkspaceSession, rememberedAccount?.email]);
 
   const syncClassroom = useCallback(async (forcedToken = null, signal = undefined, syncOptions = {}) => {
     const isSilentSync = Boolean(syncOptions?.silent);
@@ -274,11 +226,6 @@ export const ClassroomProvider = ({ children }) => {
             const latestTok = getLatestToken();
             syncManager.queueSync(latestTok, emailForExam);
             calendarSyncManager.queueSync(latestTok, emailForExam);
-            NotificationService.evaluateScheduleTick(emailForExam, {
-              includeDeadlinesAndWeekly: true
-            }).catch((err) => {
-              logger.debug('[Notify] Post-exam fetch evaluation skipped:', err?.message || err);
-            });
           }
         }).catch(err => {
           if (err?.name !== 'AbortError') logger.error('[Sync] Background exam fetch failed', err);
@@ -467,45 +414,14 @@ export const ClassroomProvider = ({ children }) => {
         );
       }
 
-      // Run notifications, calendar sync, and Drive push asynchronously without blocking the Sync button
+      // Queue Calendar and Drive sync after the Classroom data has been persisted.
       void (async () => {
         await new Promise(resolve => setTimeout(resolve, 0));
         if (isStaleRun()) return;
-        try {
-          if (lastSync) {
-            try {
-              await NotificationService.evaluateNewPostDigest(
-                freshToken, userEmail, freshAssignments, 
-                freshResources, cachedAssignmentIds, cachedResourceIds
-              );
-            } catch (newPostErr) {
-              logger.error('Error processing new-post alerts during sync:', newPostErr);
-            }
-          }
-          try {
-            await NotificationService.evaluateNotifications(
-              freshToken, userEmail, syncedAssigns, 
-              classroomData.courses, freshResources,
-              {
-                prevLastSync: lastSync,
-                allowMorningBriefing: Boolean(lastSync),
-                allowScheduleAlerts: true,
-                authoritativeSync: !hasAnyPartialFailure,
-                failedCourseIds: classroomData.failedCourseIds || [],
-                schedule: getSchedule(userEmail)
-              }
-            );
-          } catch (evalErr) {
-            logger.error('Error processing digest alerts during sync:', evalErr);
-          }
-        } finally {
-          if (!isStaleRun()) {
-            reloadSettings();
-            const postToken = getLatestToken();
-            calendarSyncManager.queueSync(postToken, userEmail);
-            syncManager.queueSync(postToken, userEmail);
-          }
-        }
+        reloadSettings();
+        const postToken = getLatestToken();
+        calendarSyncManager.queueSync(postToken, userEmail);
+        syncManager.queueSync(postToken, userEmail);
       })();
       return true;
 
