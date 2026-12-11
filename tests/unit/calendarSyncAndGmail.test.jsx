@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { syncClassroomDataToCalendar, buildCalendarReminders } from '../../src/services/calendarSync';
+import { syncClassroomDataToCalendar, buildCalendarReminders, filterPersonalCalendarEvents } from '../../src/services/calendarSync';
 import { calendarSyncManager } from '../../src/services/CalendarSyncManager';
 import { NotificationService } from '../../src/services/NotificationService';
 import { GoogleRepository } from '../../src/repositories/GoogleRepository';
@@ -17,6 +17,21 @@ import { AppError } from '../../src/utils/errors';
 import { httpClient } from '../../src/utils/httpClient';
 
 describe('Google Calendar Sync Deduplication, Reconciliation & Reminders', () => {
+  it('shows only account-owned notes and only today from holiday calendars', () => {
+    const events = [
+      { id: 'mine', title: 'Personal note', calendarName: 'Primary', creatorEmail: email, start: '2026-12-11T10:00:00+07:00' },
+      { id: 'shared', title: 'Someone else event', calendarName: 'Primary', organizerEmail: 'other@example.com', start: '2026-12-11T11:00:00+07:00' },
+      { id: 'assignment', title: 'Assignment: homework', calendarName: 'Primary', creatorEmail: email, start: '2026-12-11T12:00:00+07:00' },
+      { id: 'holiday-today', title: 'Holiday today', calendarName: 'Holidays in Thailand', start: '2026-12-11', isAllDay: true },
+      { id: 'holiday-future', title: 'Holiday next week', calendarName: 'วันหยุดในไทย', start: '2026-12-15', isAllDay: true },
+      { id: 'other-calendar-mine', title: 'Personal reminder', calendarName: 'บ้าน', organizerEmail: email, start: '2026-12-12T08:00:00+07:00' },
+    ];
+
+    expect(filterPersonalCalendarEvents(events, email, '2026-12-11').map((event) => event.id))
+      .toEqual(['mine', 'holiday-today', 'other-calendar-mine']);
+    expect(filterPersonalCalendarEvents(events, '', '2026-12-11')).toEqual([]);
+  });
+
   const email = 'student@kmutnb.ac.th';
 
   beforeEach(() => {
