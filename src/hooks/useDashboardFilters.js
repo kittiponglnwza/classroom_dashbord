@@ -7,14 +7,14 @@ const DASHBOARD_VIEW_STORAGE_KEY = 'classroom_hub_dashboard_view';
 function getSavedViewType() {
   try {
     const saved = localStorage.getItem(DASHBOARD_VIEW_STORAGE_KEY);
-    return saved === 'grid' || saved === 'list' ? saved : 'list';
+    return saved === 'grid' || saved === 'list' || saved === 'kanban' ? saved : 'list';
   } catch {
     return 'list';
   }
 }
 
 function saveViewType(view) {
-  if (view !== 'grid' && view !== 'list') return;
+  if (view !== 'grid' && view !== 'list' && view !== 'kanban') return;
   try {
     localStorage.setItem(DASHBOARD_VIEW_STORAGE_KEY, view);
   } catch {
