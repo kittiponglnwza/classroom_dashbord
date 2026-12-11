@@ -42,7 +42,6 @@ import MiniCalendarPopover from '../features/schedule/MiniCalendarPopover';
 import WeeklyGrid from '../features/schedule/WeeklyGrid';
 import DailyList from '../features/schedule/DailyList';
 import ScheduleModal from '../features/schedule/ScheduleModal';
-import GoogleCalendarEventsPanel from '../features/schedule/GoogleCalendarEventsPanel';
 
 const GOOGLE_CALENDAR_COLOR = '#60A5FA';
 const BANGKOK_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
@@ -800,17 +799,6 @@ export default function Schedule() {
           </span>
         </div>
       )}
-
-      <GoogleCalendarEventsPanel
-        events={googleCalendarEvents}
-        calendars={googleCalendars}
-        warning={googleCalendarWarning}
-        loading={googleCalendarLoading}
-        error={googleCalendarError}
-        connected={Boolean(getToken() || accessToken)}
-        onRefresh={loadGoogleCalendarEvents}
-        lang={lang}
-      />
 
       {viewType === 'weekly' ? (
         <WeeklyGrid
