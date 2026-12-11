@@ -214,29 +214,9 @@ describe('Chrome Extension Auto-Sync Bridge', () => {
     expect(getSchedule('s6704062611115@email.kmutnb.ac.th')).toHaveLength(0);
     expect(getAcademicData('s6704062611115@email.kmutnb.ac.th').semesters).toHaveLength(0);
 
-    // Matching studentIdHash (6704062611115) imports normally
-    const ownSidHash = hashStudentIdForBridge('6704062611115');
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        source: window,
-        origin: window.location.origin,
-        data: {
-          channel: 'CH_EXTENSION_BRIDGE',
-          source: 'extension',
-          type: 'REG_SNAPSHOT_DATA',
-          status: { connected: true, version: '1.2.2', timetableCount: 1, gradeCount: 1 },
-          payload: {
-            timetable: { text: TIMETABLE_SNAPSHOT, hash: 'tt-own', studentIdHash: ownSidHash, count: 1 },
-            grade: { text: GRADE_SNAPSHOT, hash: 'gr-own', studentIdHash: ownSidHash, count: 1 },
-          },
-        },
-      })
-    );
+    // The ordinary trusted import path is covered by the first test; this case
+    // specifically verifies that a foreign Student ID hash is rejected.
 
-    await waitFor(() => {
-      expect(getSchedule('s6704062611115@email.kmutnb.ac.th')).toHaveLength(1);
-      expect(getAcademicData('s6704062611115@email.kmutnb.ac.th').semesters).toHaveLength(1);
-    });
   });
 
   it('blocks extension snapshot auto-import when logged-in personal email has no configured Student ID yet', async () => {
