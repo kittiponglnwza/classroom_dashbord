@@ -86,26 +86,6 @@ function mapGoogleCalendarEvent(event) {
 }
 
 
-const SCHEDULE_VIEW_STORAGE_KEY = 'classroom_hub_schedule_view';
-
-function getSavedScheduleView() {
-  try {
-    const saved = window.localStorage.getItem(SCHEDULE_VIEW_STORAGE_KEY);
-    return saved === 'weekly' || saved === 'daily' ? saved : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveScheduleView(view) {
-  if (view !== 'weekly' && view !== 'daily') return;
-  try {
-    window.localStorage.setItem(SCHEDULE_VIEW_STORAGE_KEY, view);
-  } catch {
-    // Keep URL state working when browser storage is unavailable.
-  }
-}
-
 // ─── MAIN MINIMALIST SCHEDULE PAGE ─────────────────────────────────
 export default function Schedule() {
   const { lang } = useSettings();
@@ -130,13 +110,8 @@ export default function Schedule() {
   );
   const todayKey = getTodayKey();
   const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
-  const responsiveDefaultViewType = isCompactViewport ? 'daily' : 'weekly';
-  const savedScheduleView = getSavedScheduleView();
-  const defaultViewType = savedScheduleView || responsiveDefaultViewType;
-  const viewTypeParam = searchParams.get('view');
-  const viewType = viewTypeParam === 'weekly' || viewTypeParam === 'daily'
-    ? viewTypeParam
-    : defaultViewType;
+  const defaultViewType = isCompactViewport ? 'daily' : 'weekly';
+  const viewType = searchParams.get('view') || defaultViewType;
   const rawSelectedDay = searchParams.get('day') || todayKey;
   const selectedDay = DAYS.includes(rawSelectedDay) ? rawSelectedDay : todayKey;
   const weekOffset = parseInt(searchParams.get('week') || '0', 10) || 0;
@@ -155,10 +130,7 @@ export default function Schedule() {
     }, { replace: true });
   }, [setSearchParams, defaultViewType]);
 
-  const setViewType = useCallback((v) => {
-    saveScheduleView(v);
-    updateScheduleParams({ view: v });
-  }, [updateScheduleParams]);
+  const setViewType = useCallback((v) => updateScheduleParams({ view: v }), [updateScheduleParams]);
   const setSelectedDay = useCallback((d) => updateScheduleParams({ day: d }), [updateScheduleParams]);
   const setWeekOffset = useCallback((updater) => {
     const nextVal = typeof updater === 'function' ? updater(weekOffset) : updater;
