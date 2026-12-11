@@ -6,8 +6,8 @@ const DASHBOARD_VIEW_STORAGE_KEY = 'classroom_hub_dashboard_view';
 
 function getSavedViewType() {
   try {
-    const saved = localStorage.getItem(DASHBOARD_VIEW_STORAGE_KEY);
-    return saved === 'grid' || saved === 'list' || saved === 'kanban' ? saved : 'list';
+    const saved = window.localStorage.getItem(DASHBOARD_VIEW_STORAGE_KEY);
+    return saved === 'grid' || saved === 'list' || saved === 'kanban' ? saved : null;
   } catch {
     return 'list';
   }
@@ -16,7 +16,7 @@ function getSavedViewType() {
 function saveViewType(view) {
   if (view !== 'grid' && view !== 'list' && view !== 'kanban') return;
   try {
-    localStorage.setItem(DASHBOARD_VIEW_STORAGE_KEY, view);
+    window.localStorage.setItem(DASHBOARD_VIEW_STORAGE_KEY, view);
   } catch {
     // Keep the in-memory / URL view working when browser storage is unavailable.
   }
@@ -28,7 +28,11 @@ function useRouterUrlFilters() {
   const selectedCourse = searchParams.get('course') || 'all';
   const selectedStatus = searchParams.get('status') || 'all';
   const sortBy = searchParams.get('sort') || 'due-asc';
-  const viewType = searchParams.get('view') || getSavedViewType();
+  const urlViewType = searchParams.get('view');
+  const [viewType, setViewTypeState] = useState(() => (
+    getSavedViewType() ||
+    (urlViewType === 'grid' || urlViewType === 'list' || urlViewType === 'kanban' ? urlViewType : 'list')
+  ));
 
   const updateParam = useCallback((key, defaultVal, nextValue) => {
     setSearchParams(prev => {
@@ -52,7 +56,9 @@ function useRouterUrlFilters() {
   const setSelectedStatus = useCallback((v) => updateParam('status', 'all', v), [updateParam]);
   const setSortBy = useCallback((v) => updateParam('sort', 'due-asc', v), [updateParam]);
   const setViewType = useCallback((v) => {
+    if (v !== 'grid' && v !== 'list' && v !== 'kanban') return;
     saveViewType(v);
+    setViewTypeState(v);
     updateParam('view', 'list', v);
   }, [updateParam]);
   const clearFilters = useCallback(() => {
@@ -80,8 +86,9 @@ function useStandaloneFilters() {
   const [selectedCourse, setSelectedCourse] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [sortBy, setSortBy] = useState('due-asc');
-  const [viewType, setViewTypeState] = useState(getSavedViewType);
+  const [viewType, setViewTypeState] = useState(() => getSavedViewType() || 'list');
   const setViewType = useCallback((v) => {
+    if (v !== 'grid' && v !== 'list' && v !== 'kanban') return;
     saveViewType(v);
     setViewTypeState(v);
   }, []);
