@@ -240,7 +240,7 @@ describe('Google Calendar Sync Deduplication, Reconciliation & Reminders', () =>
   });
 });
 
-describe('Gmail Notification Guards & Independent Calendar Settings UI', () => {
+describe('Legacy Gmail delivery guards & independent Calendar settings UI', () => {
   const email = 'student@kmutnb.ac.th';
 
   beforeEach(() => {
@@ -299,13 +299,11 @@ describe('Gmail Notification Guards & Independent Calendar Settings UI', () => {
     }
   });
 
-  it('keeps Google Calendar Reminder settings accessible when Gmail Alerts is OFF, resets stale daily quota display, and triggers Calendar sync', () => {
+  it('keeps notification history and Google Calendar controls while removing Gmail delivery controls', () => {
     setActiveEmail(email);
     saveToken('valid-token', 3600);
     saveProfile({ name: 'Somchai', email }, email);
     setEnableEmailAlerts(false, email);
-    // Yesterday's count of 7 should render as 0 / 10 today
-    saveDailyEmailLimit({ lastSentDate: '2000-01-01', count: 7 }, email);
 
     const queueSpy = vi.spyOn(calendarSyncManager, 'queueSync').mockImplementation(() => {});
 
@@ -333,12 +331,13 @@ describe('Gmail Notification Guards & Independent Calendar Settings UI', () => {
       </AuthProvider>
     );
 
-    // Logs tab shows 0 / 10 today instead of yesterday's stale 7
-    expect(screen.getByText(/0 \/ 10 emails/i)).toBeInTheDocument();
+    expect(screen.getByText('History')).toBeInTheDocument();
+    expect(screen.queryByText(/0 \/ 10 emails/i)).toBeNull();
+    expect(screen.queryByText(/Gmail Notification System/i)).toBeNull();
+    expect(screen.queryByText('Send Test Email')).toBeNull();
 
-    // Switch to Settings tab
-    fireEvent.click(screen.getByText('Settings'));
-    expect(screen.getByText('Gmail Notification System is disabled.')).toBeInTheDocument();
+    // Switch to Calendar tab
+    fireEvent.click(screen.getByText('Calendar'));
 
     // Google Calendar Event Alerts section is STILL visible and interactive!
     const calCheckbox = screen.getByLabelText(/Google Calendar Event Alerts/i);
