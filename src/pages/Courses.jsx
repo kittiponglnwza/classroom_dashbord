@@ -1092,7 +1092,7 @@ export default function Courses() {
           <div className="flex items-center bg-[var(--app-bg)] border border-[var(--border)] rounded-xl p-0.5 shrink-0 ml-auto sm:ml-0">
           <button
             type="button"
-            onClick={() => updateParams({ view: 'grid' })}
+            onClick={() => { setViewMode('grid'); updateParams({ view: 'grid' }); }}}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
               viewMode === 'grid'
                 ? 'bg-[var(--primary-active)]/70 text-[var(--primary-bright)]'
@@ -1104,7 +1104,7 @@ export default function Courses() {
           </button>
           <button
             type="button"
-            onClick={() => updateParams({ view: 'list' })}
+            onClick={() => { setViewMode('list'); updateParams({ view: 'list' }); }}}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
               viewMode === 'list'
                 ? 'bg-[var(--primary-active)]/70 text-[var(--primary-bright)]'
