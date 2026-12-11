@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import TaskStats from '../../../src/components/TaskStats';
 
 describe('TaskStats', () => {
@@ -12,7 +13,11 @@ describe('TaskStats', () => {
 
   it('displays correct counts for total, completed, and todo', () => {
     // In English, the labels from t() would typically be 'All Assignments', 'To Do', 'Completed'
-    render(<TaskStats assignments={mockAssignments} lang="en" exams={[]} />);
+    render(
+      <MemoryRouter>
+        <TaskStats assignments={mockAssignments} lang="en" exams={[]} />
+      </MemoryRouter>
+    );
 
     // Total = 4
     // Todo = 1

@@ -719,9 +719,16 @@ describe('Classroom Hub — Personal Academic Assistant Notification Overhaul (2
         [{ id: 'p-hw', title: 'Preview Lab', course: 'Compilers', status: 'todo', dueDate: '2026-11-30' }],
         email
       );
+      const nextExamDate = new Date();
+      nextExamDate.setDate(nextExamDate.getDate() + 1);
+      const nextExamIsoDate = [
+        nextExamDate.getFullYear(),
+        String(nextExamDate.getMonth() + 1).padStart(2, '0'),
+        String(nextExamDate.getDate()).padStart(2, '0')
+      ].join('-');
       examRepository.saveToCache(
         email,
-        [{ id: 'p-ex', courseCode: 'CS409', courseName: 'Compilers', date: '2026-12-10', rawIsoDate: '2026-12-10', time: '09:00-12:00', room: '78-501', seat: 'C1' }],
+        [{ id: 'p-ex', courseCode: 'CS409', courseName: 'Compilers', date: nextExamIsoDate, rawIsoDate: nextExamIsoDate, time: '09:00-12:00', room: '78-501', seat: 'C1' }],
         [],
         null
       );
