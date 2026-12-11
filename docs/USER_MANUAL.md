@@ -40,27 +40,14 @@ CH Classroom Hub connects directly to your Google account.
 - Track term GPA, cumulative GPAX, graduation credit categories, and simulate future grades with the **GPA Simulator** and **Target GPAX Calculator**.
 - Use the blur toggle in the header if you want to hide grade numbers on screen.
 
-## 6. Notifications (Gmail, Discord, and 24/7 Script)
+## 6. Notifications and Google Calendar
 
-Because the app runs in your browser without a backend server, in-app notifications are checked whenever you open or sync the app.
+The bell in the top bar keeps an in-app history of notification records, including unread status and links to related assignments. It no longer sends email or Discord messages.
 
-- **Gmail Alerts (Bell icon in the top bar)**:
-  - Open the bell icon and switch to **Settings**.
-  - Toggle reminders for 3 days before due date, 1 day before, due today, 1 day overdue, new posts digest, and Sunday weekly summary.
-  - Gmail sends up to 10 emails per day per account. You can test delivery or send a summary immediately from the same menu.
-- **Discord Academic Assistant (Settings page or Bell icon)**:
-  - Paste your Discord channel webhook URL into the **Discord Academic Assistant** panel and turn on auto-send.
-  - Configure granular alerts across four tabs:
-    - **Schedule & Briefing**: Daily **07:00 Morning Briefing** (classes, due tasks, upcoming exams) and optional **Before-class reminders** (15–60 min + final 5 min).
-    - **Assignments & Activity**: 7-day, 3-day, 1-day, due-today, and overdue catch-up reminders, deadline-change/removal alerts, plus new assignments, announcements, and learning materials.
-    - **Exams & Digests**: Automatic **7d / 3d / 1d / Exam Day** countdowns with merged SciBase/Reg/manual seating, plus optional Daily and Weekly Academic Reports.
-    - **Advanced**: Automated delivery authority (`Browser workspace sync` vs `24/7 Google Apps Script only` to prevent duplicate alerts), timezone (`Asia/Bangkok`), minimum priority (`P0–P3`), max retries, and **Quiet Hours**.
-  - Use the live preview buttons (**Briefing Preview**, **Assignment Preview**, **Exam Preview**, **Weekly Preview**) and the **Delivery Telemetry** strip in Settings to verify formatting and check the last delivery or error status.
-- **24/7 Cloud Script (Settings page)**:
-  - For alerts while your browser is closed, copy the generated Google Apps Script from Settings into [script.google.com](https://script.google.com).
-  - Under **Services (+)**, enable **Google Classroom API** (required) and **Google Calendar API** (recommended so Morning Briefings and Exam Countdowns stay synchronized automatically whenever your calendar syncs).
-  - Under **Project Settings > Script Properties**, add `DISCORD_WEBHOOK_URL` with your Discord webhook URL (keeping secrets out of `Code.gs`), set a Time-driven trigger on `sendClassroomDigest` (every hour or every 15 minutes), and switch **Automated delivery authority** in web Settings to **24/7 Google Apps Script only** so browser sync does not duplicate cloud notifications.
+- **Google Calendar reminders**: Use the Calendar tab in the bell popover to configure reminders for events synced by Classroom Hub and to run a manual Calendar sync.
+- **Google Calendar account notifications**: Notifications for synced events are delivered according to the reminder settings in your Google Calendar account.
 
+**Important for existing Google Apps Script installations:** Removing the web integration does not stop a script already installed in your Google account. Open [Google Apps Script](https://script.google.com/), locate any Classroom Hub notification project, and delete its time-driven trigger (or disable/delete the project) to stop independent Gmail or Discord messages.
 ## 7. Cloud Sync Across Devices
 
 Preferences, hidden courses, pinned items, task statuses, personal notes, schedules, academic data, and custom exams sync automatically through your hidden Google Drive `appDataFolder`. Sign in with the same Google account on another browser or device to pull your data.
