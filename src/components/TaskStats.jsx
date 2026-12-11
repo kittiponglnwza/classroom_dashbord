@@ -68,8 +68,13 @@ const ExamCountdownCard = ({ exams = [], lang }) => {
   const minutes = remainingSeconds === null ? 0 : Math.floor((remainingSeconds % 3600) / 60);
   const seconds = remainingSeconds === null ? 0 : remainingSeconds % 60;
   const unitLabels = lang === 'en'
-    ? { weeks: 'wk', days: 'days', hours: 'hrs', minutes: 'min', seconds: 'sec' }
+    ? { weeks: 'weeks', days: 'days', hours: 'hours', minutes: 'min', seconds: 'sec' }
     : { weeks: 'สัปดาห์', days: 'วัน', hours: 'ชม.', minutes: 'นาที', seconds: 'วิ' };
+  const timeUnits = [
+    { value: hours, label: unitLabels.hours },
+    { value: minutes, label: unitLabels.minutes },
+    { value: seconds, label: unitLabels.seconds },
+  ];
   const countdownDescription = remainingSeconds === null
     ? (lang === 'en' ? 'Exam time unavailable' : 'ยังไม่ระบุเวลาสอบ')
     : (isInProgress
@@ -83,9 +88,9 @@ const ExamCountdownCard = ({ exams = [], lang }) => {
     <Link
       to="/exam-room"
       aria-label={accessibleLabel}
-      className="relative overflow-hidden bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 min-h-[132px] text-left transition-[border-color,transform] hover:border-[var(--primary-bright)] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
+      className="relative overflow-hidden bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 min-h-[152px] text-left transition-[border-color,transform] hover:border-[var(--primary-bright)] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
       style={{
-        backgroundImage: "linear-gradient(105deg, rgba(13, 16, 23, 0.94) 0%, rgba(13, 16, 23, 0.83) 52%, rgba(13, 16, 23, 0.52) 100%), url('/exam-countdown-bg.jpg')",
+        backgroundImage: "linear-gradient(105deg, rgba(13, 16, 23, 0.95) 0%, rgba(13, 16, 23, 0.84) 58%, rgba(13, 16, 23, 0.74) 100%), url('/exam-countdown-bg.jpg')",
         backgroundPosition: 'center 43%',
         backgroundSize: 'cover',
       }}
@@ -106,21 +111,25 @@ const ExamCountdownCard = ({ exams = [], lang }) => {
             </p>
           ) : (
             <>
-              <div className="flex items-baseline gap-1.5 text-white leading-none tabular-nums">
-                <span className="text-[22px] sm:text-2xl font-semibold">{weeks}</span>
-                <span className="text-[10px] text-white/75 mr-1">{unitLabels.weeks}</span>
-                <span className="text-[22px] sm:text-2xl font-semibold">{days}</span>
-                <span className="text-[10px] text-white/75">{unitLabels.days}</span>
+              <div className="grid grid-cols-2 gap-4 max-w-[188px]">
+                <div className="min-w-0">
+                  <p className="text-[26px] sm:text-[28px] font-semibold text-white leading-none tabular-nums">{weeks}</p>
+                  <p className="text-[10px] text-white/70 mt-1">{unitLabels.weeks}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[26px] sm:text-[28px] font-semibold text-white leading-none tabular-nums">{days}</p>
+                  <p className="text-[10px] text-white/70 mt-1">{unitLabels.days}</p>
+                </div>
               </div>
-              <div className="mt-1.5 flex items-baseline gap-1.5 font-mono text-[15px] sm:text-base font-medium text-white tabular-nums">
-                <span>{String(hours).padStart(2, '0')}</span>
-                <span className="text-white/55 text-[10px]">{unitLabels.hours}</span>
-                <span className="text-white/65">:</span>
-                <span>{String(minutes).padStart(2, '0')}</span>
-                <span className="text-white/55 text-[10px]">{unitLabels.minutes}</span>
-                <span className="text-white/65">:</span>
-                <span>{String(seconds).padStart(2, '0')}</span>
-                <span className="text-white/55 text-[10px]">{unitLabels.seconds}</span>
+              <div className="grid grid-cols-3 gap-3 mt-2.5 pt-2 border-t border-white/15 max-w-[216px]">
+                {timeUnits.map((unit) => (
+                  <div key={unit.label} className="min-w-0">
+                    <p className="font-mono text-[15px] sm:text-base font-medium text-white leading-none tabular-nums">
+                      {String(unit.value).padStart(2, '0')}
+                    </p>
+                    <p className="text-[9px] text-white/65 mt-1">{unit.label}</p>
+                  </div>
+                ))}
               </div>
             </>
           )}
