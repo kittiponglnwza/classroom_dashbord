@@ -677,7 +677,6 @@ export async function syncClassroomDataToCalendar(
   const map = loadEventMap(lowerEmail);
 
   const alertSettings = getAlertSettings(lowerEmail);
-  const reminders = buildCalendarReminders(alertSettings);
   const eventReminderOverrides = getEventReminderOverrides(lowerEmail);
   const hiddenCourseIds = Array.isArray(hiddenCourses) ? hiddenCourses : getHiddenCourses(lowerEmail);
 
