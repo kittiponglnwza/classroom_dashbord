@@ -2,13 +2,33 @@ import { useState, useMemo, useCallback } from 'react';
 import { useInRouterContext, useSearchParams } from 'react-router-dom';
 import { isDueToday, isOverdue, isResolvedStatus, isLikelyLectureMaterial, parseLocalDateInput } from '../utils/dateUtils';
 
+const DASHBOARD_VIEW_STORAGE_KEY = 'classroom_hub_dashboard_view';
+
+function getSavedViewType() {
+  try {
+    const saved = localStorage.getItem(DASHBOARD_VIEW_STORAGE_KEY);
+    return saved === 'grid' || saved === 'list' ? saved : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+function saveViewType(view) {
+  if (view !== 'grid' && view !== 'list') return;
+  try {
+    localStorage.setItem(DASHBOARD_VIEW_STORAGE_KEY, view);
+  } catch {
+    // Keep the in-memory / URL view working when browser storage is unavailable.
+  }
+}
+
 function useRouterUrlFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get('q') || '';
   const selectedCourse = searchParams.get('course') || 'all';
   const selectedStatus = searchParams.get('status') || 'all';
   const sortBy = searchParams.get('sort') || 'due-asc';
-  const viewType = searchParams.get('view') || 'list';
+  const viewType = searchParams.get('view') || getSavedViewType();
 
   const updateParam = useCallback((key, defaultVal, nextValue) => {
     setSearchParams(prev => {
@@ -31,7 +51,10 @@ function useRouterUrlFilters() {
   const setSelectedCourse = useCallback((v) => updateParam('course', 'all', v), [updateParam]);
   const setSelectedStatus = useCallback((v) => updateParam('status', 'all', v), [updateParam]);
   const setSortBy = useCallback((v) => updateParam('sort', 'due-asc', v), [updateParam]);
-  const setViewType = useCallback((v) => updateParam('view', 'list', v), [updateParam]);
+  const setViewType = useCallback((v) => {
+    saveViewType(v);
+    updateParam('view', 'list', v);
+  }, [updateParam]);
   const clearFilters = useCallback(() => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -57,7 +80,11 @@ function useStandaloneFilters() {
   const [selectedCourse, setSelectedCourse] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [sortBy, setSortBy] = useState('due-asc');
-  const [viewType, setViewType] = useState('list');
+  const [viewType, setViewTypeState] = useState(getSavedViewType);
+  const setViewType = useCallback((v) => {
+    saveViewType(v);
+    setViewTypeState(v);
+  }, []);
   const clearFilters = useCallback(() => {
     setSearchQuery('');
     setSelectedCourse('all');
