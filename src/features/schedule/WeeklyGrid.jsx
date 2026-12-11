@@ -39,7 +39,9 @@ export default function WeeklyGrid({
       const dayDateStr = weekDates[entry.day]?.dateStr;
       if (!dayDateStr) return;
       if (!isScheduleEntryActiveOnDate(entry, dayDateStr)) return;
-      if (entry.isExam) {
+      if (entry.isGoogleCalendar) {
+        activeRegular.push(entry);
+      } else if (entry.isExam) {
         activeExams.push(entry);
       } else if (entry.isAssignment) {
         activeAssigns.push(entry);

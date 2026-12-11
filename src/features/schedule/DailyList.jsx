@@ -22,7 +22,9 @@ export default function DailyList({
     schedule.forEach((e) => {
       if (e.day !== selectedDay) return;
       if (!targetDate || !isScheduleEntryActiveOnDate(e, targetDate)) return;
-      if (e.isExam) {
+      if (e.isGoogleCalendar) {
+        dayRegular.push(e);
+      } else if (e.isExam) {
         dayExams.push(e);
       } else if (e.isAssignment) {
         dayAssigns.push(e);
@@ -128,6 +130,9 @@ export default function DailyList({
                         {lang === 'th' ? 'สอบ' : 'Exam'}
                       </span>
                     )}
+                    {entry.isGoogleCalendar && (
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/12 text-sky-300 border border-sky-500/25">Google Calendar</span>
+                    )}
                     {entry.isAssignment && (
                       <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-violet-500/12 text-violet-300 border border-violet-500/25">
                         {lang === 'th' ? 'กำหนดส่ง' : 'Due'}
@@ -154,7 +159,11 @@ export default function DailyList({
                   </div>
                 </div>
 
-                <ChevronRight size={15} strokeWidth={1.5} className="text-[var(--text-muted)] group-hover:text-[var(--primary-bright)] shrink-0" />
+                {entry.isGoogleCalendar ? (
+                  <span className="text-[10px] text-[var(--text-muted)] shrink-0">{lang === 'th' ? 'เปิด' : 'Open'}</span>
+                ) : (
+                  <ChevronRight size={15} strokeWidth={1.5} className="text-[var(--text-muted)] group-hover:text-[var(--primary-bright)] shrink-0" />
+                )}
               </button>
             );
           })}

@@ -1,5 +1,3 @@
-import { DiscordService } from '../services/DiscordService';
-import { sanitizeExternalUrl } from './sanitize';
 import { resolveExamIsoDate } from './courseEndDate';
 import { DEFAULT_TIMEZONE, normalizeClockStr, normalizeTimezone } from '../services/notifications/timeUtils';
 
@@ -60,14 +58,7 @@ export function getAppsScriptTemplate(hiddenCourseIds = [], options = {}) {
     : [];
   const hiddenArrayStr = JSON.stringify(safeHiddenIds);
 
-  const webhookCheck = DiscordService.validateWebhookUrl(options?.discordWebhookUrl || '');
-  const shouldEmbedWebhook = options?.embedWebhook !== false;
-  const safeWebhookUrl =
-    shouldEmbedWebhook && webhookCheck.valid && webhookCheck.url
-      ? webhookCheck.url
-      : 'YOUR_DISCORD_WEBHOOK_URL_HERE';
-
-  const enableDiscord = options?.enableDiscord !== undefined ? Boolean(options.enableDiscord) : true;
+  const enableDiscord = false;
   const enableEmail = options?.enableEmail !== undefined ? Boolean(options.enableEmail) : false;
   const notifyNewPosts = options?.notifyNewPosts !== undefined ? Boolean(options.notifyNewPosts) : true;
   const notifyNewAssignments = options?.notifyNewAssignments !== undefined ? Boolean(options.notifyNewAssignments) : notifyNewPosts;

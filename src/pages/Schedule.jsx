@@ -44,6 +44,47 @@ import DailyList from '../features/schedule/DailyList';
 import ScheduleModal from '../features/schedule/ScheduleModal';
 import GoogleCalendarEventsPanel from '../features/schedule/GoogleCalendarEventsPanel';
 
+const GOOGLE_CALENDAR_COLOR = '#60A5FA';
+const BANGKOK_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+function toBangkokDateAndTime(value, isAllDay) {
+  if (isAllDay) return { date: value, time: '00:00' };
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date).reduce((acc, part) => {
+    if (part.type !== 'literal') acc[part.type] = part.value;
+    return acc;
+  }, {});
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: BANGKOK_TIME_FORMATTER.format(date) };
+}
+
+function mapGoogleCalendarEvent(event) {
+  const start = toBangkokDateAndTime(event.start, event.isAllDay);
+  const end = toBangkokDateAndTime(event.end, event.isAllDay);
+  if (!start || !end || !/^\\d{4}-\\d{2}-\\d{2}$/.test(start.date)) return null;
+  const [year, month, day] = start.date.split('-').map(Number);
+  return {
+    id: `google-calendar-${event.id}`,
+    googleCalendarEventId: event.id,
+    googleCalendarUrl: event.htmlLink || '',
+    title: event.title || '(No title)',
+    day: JS_DAY_MAP[new Date(year, month - 1, day).getDay()],
+    date: start.date,
+    startTime: event.isAllDay ? '09:00' : start.time,
+    endTime: event.isAllDay ? '10:00' : end.time,
+    room: event.location || '',
+    color: GOOGLE_CALENDAR_COLOR,
+    notes: '',
+    isGoogleCalendar: true,
+    isAllDay: Boolean(event.isAllDay),
+  };
+}
+
+
 // ─── MAIN MINIMALIST SCHEDULE PAGE ─────────────────────────────────
 export default function Schedule() {
   const { lang } = useSettings();
@@ -240,15 +281,17 @@ export default function Schedule() {
     });
   }, [schedule, allExams]);
 
-  const combinedSchedule = useMemo(() => {
-    return [
-      ...resolvedSchedule,
-      ...(showExamsLayer ? examScheduleEntries : []),
-      ...(showAssignmentsLayer ? assignmentScheduleEntries : []),
-    ];
-  }, [resolvedSchedule, examScheduleEntries, assignmentScheduleEntries, showExamsLayer, showAssignmentsLayer]);
-
   const weekDates = useMemo(() => getWeekDates(weekOffset, lang), [weekOffset, lang]);
+  const googleCalendarScheduleEntries = useMemo(
+    () => googleCalendarEvents.map(mapGoogleCalendarEvent).filter(Boolean),
+    [googleCalendarEvents]
+  );
+  const combinedSchedule = useMemo(() => [
+    ...resolvedSchedule,
+    ...(showExamsLayer ? examScheduleEntries : []),
+    ...(showAssignmentsLayer ? assignmentScheduleEntries : []),
+    ...googleCalendarScheduleEntries,
+  ], [resolvedSchedule, examScheduleEntries, assignmentScheduleEntries, googleCalendarScheduleEntries, showExamsLayer, showAssignmentsLayer]);
   const monthHeader = useMemo(() => getMonthHeaderLabel(weekDates, lang), [weekDates, lang]);
   const weekRangeStr = weekDates?.mon && weekDates?.sun ? `${weekDates.mon.formatted} – ${weekDates.sun.formatted}` : '';
 
@@ -277,20 +320,17 @@ export default function Schedule() {
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      if (!active) return;
-      await loadGoogleCalendarEvents();
-    };
-    const onFocus = () => {
-      if (document.visibilityState === 'visible') load();
-    };
+    const load = async () => { if (active) await loadGoogleCalendarEvents(); };
+    const onFocus = () => { if (document.visibilityState === 'visible') load(); };
     load();
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
+    window.addEventListener('classroom_hub_calendar_updated', load);
     return () => {
       active = false;
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('classroom_hub_calendar_updated', load);
     };
   }, [loadGoogleCalendarEvents]);
 
@@ -404,6 +444,12 @@ export default function Schedule() {
     }
     if (entry.isExam) {
       navigate('/exam-room', { state: { from: currentFrom } });
+      return;
+    }
+    if (entry.isGoogleCalendar) {
+      if (entry.googleCalendarUrl && typeof window !== 'undefined') {
+        window.open(entry.googleCalendarUrl, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     setEditingEntry({ ...entry, _clickedDateStr: clickedDateStr });

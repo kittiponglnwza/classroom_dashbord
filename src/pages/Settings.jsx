@@ -24,21 +24,17 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { syncManager } from '../services/SyncManager';
-import { DiscordService } from '../services/DiscordService';
-import { getHiddenCourses, getAssignments, getSchedule, getResources } from '../utils/storage';
-import { examRepository } from '../repositories/examRepository';
-import { getMergedExams } from '../utils/examMerger';
+import { getAssignments, getSchedule, getResources } from '../utils/storage';
 import { decodeKmutnbStudentId } from '../utils/kmutnbStudentId';
 import { resolveAccountContext } from '../utils/accountMode';
 import { computeAcademicSummary } from '../utils/academicUtils';
 import { exportAccountBackup, importAccountBackup, getStorageUsageReport } from '../utils/backupRestore';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime, forceCheckPwaUpdate } from '../config/version';
 import PageHeader from '../components/PageHeader';
-import DiscordAssistantPanel from '../components/DiscordAssistantPanel';
 import KmutnbStudentCard from '../components/settings/KmutnbStudentCard';
 import DeveloperShowcase, { GithubMark } from '../components/settings/DeveloperShowcase';
 
-const VALID_TABS = new Set(['account', 'calendar', 'discord', 'about']);
+const VALID_TABS = new Set(['account', 'calendar', 'about']);
 
 const InputField = ({
   label,
@@ -100,14 +96,7 @@ export default function Settings() {
 
   const {
     lang,
-    alertSettings = {},
-    discordTelemetry = null,
-    historyLogs = [],
-    handleToggleSetting,
-    handleUpdateSetting,
-    handleTimeChange,
-    refreshNotificationData
-  } = useSettings();
+      } = useSettings();
   const {
     profile,
     isLoggedIn,
@@ -202,20 +191,12 @@ export default function Settings() {
     const summary = computeAcademicSummary(semesters, classroom?.academicData?.enrolledCourses || []);
     return summary?.gpax > 0 ? summary.gpax : null;
   }, [accountCtx.features.academicGpa, classroom?.academicData]);
-  const hiddenCourseIds = getHiddenCourses(activeUserEmail);
   const currentAssignments = classroom?.assignments || getAssignments(activeUserEmail);
   const currentSchedule = classroom?.schedule || getSchedule(activeUserEmail);
   const currentResources = classroom?.resources || getResources(activeUserEmail);
 
-  const webhookValidation = DiscordService.validateWebhookUrl(alertSettings.discordWebhookUrl || '');
 
-  const mergedExams = useMemo(() => {
-    void examCacheTick;
-    if (!activeUserEmail) return [];
-    const cached = examRepository.getStoredExamsForNotifications(activeUserEmail);
-    if (!cached.success || !cached.data) return [];
-    return getMergedExams(cached.data.exams || [], cached.data.manualExams || []);
-  }, [activeUserEmail, examCacheTick]);
+
 
   const storageReport = useMemo(() => {
     void examCacheTick;
@@ -295,49 +276,7 @@ export default function Settings() {
     timersRef.current.push(id);
   };
 
-  const getAppsScript = useCallback(async () => {
-    const { getAppsScriptTemplate } = await import('../utils/appsScriptTemplate');
-    return getAppsScriptTemplate(hiddenCourseIds, {
-      discordWebhookUrl: alertSettings.discordWebhookUrl || '',
-      embedWebhook: Boolean(alertSettings.embedWebhookInScript),
-      enableDiscord: true,
-      enableEmail: false,
-      notifyNewPosts: Boolean(alertSettings.newPosts ?? true),
-      notifyNewAssignments: Boolean(alertSettings.newAssignments ?? true),
-      notifyNewAnnouncements: Boolean(alertSettings.newAnnouncements ?? true),
-      notifyNewMaterials: Boolean(alertSettings.newMaterials ?? true),
-      due7Days: Boolean(alertSettings.due7Days ?? true),
-      due3Days: Boolean(alertSettings.due3Days ?? true),
-      due1Day: Boolean(alertSettings.due1Day ?? true),
-      dueToday: Boolean(alertSettings.dueToday ?? true),
-      overdue1Day: Boolean(alertSettings.overdue1Day ?? true),
-      morningBriefingEnabled: Boolean(alertSettings.morningBriefingEnabled ?? true),
-      morningBriefingTime: alertSettings.morningBriefingTime || '07:00',
-      morningBriefingSendOnFreeDays: Boolean(alertSettings.morningBriefingSendOnFreeDays ?? true),
-      classReminderEnabled: Boolean(alertSettings.classReminderEnabled ?? false),
-      classReminderLeadMinutes: Number(alertSettings.classReminderLeadMinutes ?? 30),
-      classReminderFinal5m: Boolean(alertSettings.classReminderFinal5m ?? false),
-      examCountdownEnabled: Boolean(alertSettings.examCountdownEnabled ?? true),
-      exam7Days: Boolean(alertSettings.exam7Days ?? true),
-      exam3Days: Boolean(alertSettings.exam3Days ?? true),
-      exam1Day: Boolean(alertSettings.exam1Day ?? true),
-      examToday: Boolean(alertSettings.examToday ?? true),
-      dailyDigestEnabled: Boolean(alertSettings.dailyDigestEnabled ?? false),
-      dailyDigestTime: alertSettings.dailyDigestTime || '20:00',
-      sundayDigest: Boolean(alertSettings.sundayDigest ?? true),
-      weeklyDigestDay: alertSettings.weeklyDigestDay || 'sun',
-      weeklyDigestTime: alertSettings.weeklyDigestTime || '18:00',
-      quietHoursEnabled: Boolean(alertSettings.quietHoursEnabled ?? false),
-      quietHoursStart: alertSettings.quietHoursStart || '22:00',
-      quietHoursEnd: alertSettings.quietHoursEnd || '06:30',
-      quietHoursAllowCritical: Boolean(alertSettings.quietHoursAllowCritical ?? true),
-      minPriority: alertSettings.minPriority || 'P3',
-      timezone: alertSettings.timezone || 'Asia/Bangkok',
-      maxRetries: alertSettings.maxRetries ?? 2,
-      schedule: currentSchedule,
-      mergedExams
-    });
-  }, [hiddenCourseIds, alertSettings, currentSchedule, mergedExams]);
+
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -440,16 +379,6 @@ export default function Settings() {
       en: 'Google Calendar',
       th: 'ซิงก์ปฏิทิน',
       meta: calendarSyncState === 'syncing' ? (isTh ? 'ซิงก์...' : 'Syncing') : null
-    },
-    {
-      id: 'discord',
-      icon: MessageSquare,
-      en: 'Discord Assistant',
-      th: 'แจ้งเตือน Discord',
-      meta: webhookValidation.valid && alertSettings.discordEnabled ? 'On' : null,
-      dotClass: webhookValidation.valid
-        ? (alertSettings.discordEnabled ? 'bg-[var(--success)]' : 'bg-[var(--text-muted)]')
-        : null
     },
     {
       id: 'about',
@@ -977,27 +906,6 @@ export default function Settings() {
                 </div>
               </div>
             </div>
-          )}
-
-          {/* 3. Discord Academic Assistant */}
-          {activeTab === 'discord' && (
-            <DiscordAssistantPanel
-              lang={lang}
-              activeUserEmail={activeUserEmail}
-              accessToken={accessToken}
-              alertSettings={alertSettings}
-              discordTelemetry={discordTelemetry}
-              historyLogs={historyLogs}
-              hiddenCourseIds={hiddenCourseIds}
-              currentAssignments={currentAssignments}
-              currentSchedule={currentSchedule}
-              currentResources={currentResources}
-              getAppsScript={getAppsScript}
-              handleToggleSetting={handleToggleSetting}
-              handleUpdateSetting={handleUpdateSetting}
-              handleTimeChange={handleTimeChange}
-              refreshNotificationData={refreshNotificationData}
-            />
           )}
 
           {/* 4. Developer & App Showcase */}
