@@ -287,7 +287,7 @@ function buildAssignmentEvent(assignment) {
     // Date-only due dates are deadlines at 23:59 Bangkok time, not all-day events.
     const [y, m, d] = trimmedDue.split('-').map(Number);
     const nextDay = new Date(Date.UTC(y, m - 1, d + 1));
-    const nextDayIso = `${nextDay.getUTCFullYear()}-${String(nextDay.getUTCMonth() + 1).padStart(2, '0')}-${String(nextDay.getDate()).padStart(2, '0')}`;
+    const nextDayIso = `${nextDay.getUTCFullYear()}-${String(nextDay.getUTCMonth() + 1).padStart(2, '0')}-${String(nextDay.getUTCDate()).padStart(2, '0')}`;
     start = { dateTime: `${trimmedDue}T23:59:00`, timeZone: TIMEZONE };
     end = { dateTime: `${nextDayIso}T00:29:00`, timeZone: TIMEZONE };
   }
@@ -433,6 +433,7 @@ async function listAccountCalendars(tokenRef) {
         color: calendar.backgroundColor || '',
         primary: Boolean(calendar.primary),
         timeZone: calendar.timeZone || '',
+        accessRole: calendar.accessRole || 'reader',
       });
     }
     pageToken = data?.nextPageToken || null;
@@ -477,6 +478,49 @@ async function listCalendarEvents(tokenRef, calendar, { timeMin, timeMax } = {})
     pageToken = data?.nextPageToken || null;
   } while (pageToken);
   return events;
+}
+
+async function syncPersonalCalendarReminders(tokenRef, accountEmail) {
+  const calendars = await listAccountCalendars(tokenRef);
+  const now = Date.now();
+  const writable = calendars.filter((calendar) =>
+    ['owner', 'writer'].includes(calendar.accessRole) &&
+    !/holiday|วันหยุด/i.test(calendar.name)
+  );
+
+  await runWithConcurrency(writable, CALENDAR_SYNC_CONCURRENCY, async (calendar) => {
+    const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar.id)}/events`;
+    let pageToken = null;
+    do {
+      const url = new URL(endpoint);
+      url.searchParams.set('singleEvents', 'true');
+      url.searchParams.set('maxResults', '250');
+      url.searchParams.set('timeMin', new Date(now).toISOString());
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const data = await calendarRequest(tokenRef, url.toString());
+      for (const event of data?.items || []) {
+        if (!event?.id || event.status === 'cancelled' || event.recurringEventId) continue;
+        if (event.extendedProperties?.private?.chSource === SOURCE_TAG) continue;
+        const owners = [event.creator?.email, event.organizer?.email]
+          .map((value) => String(value || '').trim().toLowerCase()).filter(Boolean);
+        if (!owners.includes(accountEmail)) continue;
+        if (event.reminders && typeof event.reminders === 'object') continue;
+        const isAllDay = Boolean(event.start?.date);
+        const endValue = isAllDay ? event.end?.date : event.end?.dateTime;
+        const endMs = endValue ? Date.parse(endValue) : NaN;
+        if (Number.isFinite(endMs) && endMs <= now) continue;
+        const reminders = isAllDay
+          ? { useDefault: false, overrides: [{ method: 'popup', minutes: 3780 }] }
+          : { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] };
+        // Personal events: only change reminders. Never send title, time, or description.
+        await calendarRequest(tokenRef, `${endpoint}/${encodeURIComponent(event.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ reminders })
+        });
+      }
+      pageToken = data?.nextPageToken || null;
+    } while (pageToken);
+  });
 }
 
 export async function fetchAccountCalendarEvents(accessToken, { timeMin, timeMax } = {}) {
@@ -736,10 +780,26 @@ export async function syncClassroomDataToCalendar(
       deleteRemoteEventById(tokenRef, eventId, label)
     );
 
+    // Preserve Google Calendar reminder edits made after our previous sync.
+    for (const { key, body } of desiredEvents) {
+      const remote = (remoteByKey.get(key) || []).find((event) => event.id === map[key]?.eventId);
+      if (!remote?.reminders) continue;
+      const remoteSig = reminderSignature(remote.reminders);
+      if (!map[key]?.remindersSig || remoteSig !== map[key].remindersSig) {
+        map[key] = { ...(map[key] || {}), googleReminderOverride: cloneReminders(remote.reminders) };
+        body.reminders = cloneReminders(remote.reminders);
+      } else if (map[key]?.googleReminderOverride) {
+        delete map[key].googleReminderOverride;
+      }
+    }
+
     // 5. Upsert active events concurrently (unchanged signatures skip network immediately)
     await runWithConcurrency(desiredEvents, CALENDAR_SYNC_CONCURRENCY, ({ key, body }) =>
       upsertEvent(tokenRef, key, body, map)
     );
+
+    // Personal calendar entries are opt-in by ownership; only reminder fields are patched.
+    await syncPersonalCalendarReminders(tokenRef, lowerEmail);
 
     saveEventMap(lowerEmail, map);
     logger.info(`[Calendar Sync] Sync complete. ${activeKeys.size} events tracked.`);
