@@ -44,20 +44,11 @@ Pushes weekly class schedules, exam events, and pending assignment deadlines to 
   - `PATCH /calendars/primary/events/{eventId}`
   - `DELETE /calendars/primary/events/{eventId}` (used to clean up deleted, completed, hidden, or duplicate Classroom Hub events)
 
-## 4. Gmail API
+## 4. Outbound Notifications
 
-Sends due-date reminders, new-post digests, Sunday summaries, and manual test emails.
+The web application does not currently send outbound Gmail or Discord notifications. The notification bell displays locally retained notification history and provides Google Calendar reminder/sync controls.
 
-- **Scope**: `gmail.send`
-- **Endpoint**: `POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send`
-- **Payload**: Base64url-encoded RFC 822 MIME message with UTF-8 subject encoding and escaped HTML body. Enforces a client-side limit of 10 emails per day per account.
-
-## 5. Discord Webhooks
-
-Sends embed payloads for deadline reminders, new posts, Sunday summaries, and manual tests.
-
-- **Endpoint**: `POST https://discord.com/api/webhooks/{id}/{token}` (also accepts `discordapp.com`, `ptb.discord.com`, `canary.discord.com` over HTTPS, with optional numeric `thread_id`)
-- **Behavior**: `DiscordService` validates the URL, truncates fields to Discord's embed limits, sets a 10-second timeout, and retries once on HTTP 429 using `retry_after` (bounded to 3 seconds).
+Previously installed Google Apps Script projects are independent of the web app and must be disabled by removing their time-driven triggers in the user's Google account.
 
 ## 6. KMUTNB Exam Seating Proxy
 
