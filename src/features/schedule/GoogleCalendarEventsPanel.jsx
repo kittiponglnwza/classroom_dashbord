@@ -46,6 +46,8 @@ function formatEventWhen(event, lang) {
 
 export default function GoogleCalendarEventsPanel({
   events = [],
+  calendars = [],
+  warning = '',
   loading = false,
   error = '',
   connected = false,
@@ -63,6 +65,7 @@ export default function GoogleCalendarEventsPanel({
             </h2>
             <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
               {t('googleCalendarEventsDescription', lang)}
+              {calendars.length > 0 ? ` · ${calendars.length} ${lang === 'th' ? 'ปฏิทินในบัญชีนี้' : 'calendars in this account'}` : ''}
             </p>
           </div>
         </div>
@@ -77,6 +80,9 @@ export default function GoogleCalendarEventsPanel({
         </button>
       </header>
 
+      {warning && !loading && !error && (
+        <p role="status" className="border-b border-amber-500/20 bg-amber-500/5 px-4 py-2 text-[11px] text-amber-200 sm:px-5">{warning}</p>
+      )}
       <div aria-live="polite" className="divide-y divide-[var(--border)]">
         {!connected ? (
           <p className="px-4 py-5 text-center text-xs text-[var(--text-secondary)] sm:px-5">
@@ -96,7 +102,11 @@ export default function GoogleCalendarEventsPanel({
           events.map((event) => (
             <article key={event.id} className="flex min-w-0 items-start justify-between gap-3 px-4 py-3 sm:px-5">
               <div className="min-w-0 flex-1">
-                <p className="break-words text-xs font-medium leading-snug text-[var(--text-heading)]">{event.title}</p>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: event.calendarColor || 'var(--primary-bright)' }} aria-hidden="true" />
+                  <p className="min-w-0 break-words text-xs font-medium leading-snug text-[var(--text-heading)]">{event.title}</p>
+                  <span className="rounded border border-[var(--border)] bg-[var(--app-bg)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">{event.calendarName || 'Google Calendar'}</span>
+                </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <Clock3 size={12} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />

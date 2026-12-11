@@ -132,7 +132,7 @@ export default function DailyList({
                       </span>
                     )}
                     {entry.isGoogleCalendar && (
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/12 text-sky-300 border border-sky-500/25">Google Calendar</span>
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-sky-500/12 text-sky-300 border border-sky-500/25">{entry.googleCalendarName || 'Google Calendar'}</span>
                     )}
                     {entry.isAssignment && (
                       <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-violet-500/12 text-violet-300 border border-violet-500/25">

@@ -14,7 +14,7 @@ import { ToastContext } from '../contexts/ToastContext';
 import { useExams } from '../hooks/useExams';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { getToken, getActiveEmail } from '../utils/storage';
-import { fetchPrimaryCalendarEvents } from '../services/calendarSync';
+import { fetchAccountCalendarEvents } from '../services/calendarSync';
 import { resolveAccountContext } from '../utils/accountMode';
 import { parseExamDate } from '../utils/examDate';
 import { parseLocalDateInput } from '../utils/dateUtils';
@@ -69,7 +69,9 @@ function mapGoogleCalendarEvent(event) {
   const [year, month, day] = start.date.split('-').map(Number);
   return {
     id: `google-calendar-${event.id}`,
-    googleCalendarEventId: event.id,
+    googleCalendarEventId: event.sourceEventId || event.id,
+    googleCalendarId: event.calendarId || '',
+    googleCalendarName: event.calendarName || 'Google Calendar',
     googleCalendarUrl: event.htmlLink || '',
     title: event.title || '(No title)',
     day: JS_DAY_MAP[new Date(year, month - 1, day).getDay()],
@@ -77,7 +79,7 @@ function mapGoogleCalendarEvent(event) {
     startTime: event.isAllDay ? '09:00' : start.time,
     endTime: event.isAllDay ? '10:00' : end.time,
     room: event.location || '',
-    color: GOOGLE_CALENDAR_COLOR,
+    color: event.calendarColor || GOOGLE_CALENDAR_COLOR,
     notes: '',
     isGoogleCalendar: true,
     isAllDay: Boolean(event.isAllDay),
@@ -148,6 +150,8 @@ export default function Schedule() {
   const [showWeekendOverride, setShowWeekendOverride] = useState(false);
   const [calSyncState, setCalSyncState] = useState(calendarSyncManager.state);
   const [googleCalendarEvents, setGoogleCalendarEvents] = useState([]);
+  const [googleCalendars, setGoogleCalendars] = useState([]);
+  const [googleCalendarWarning, setGoogleCalendarWarning] = useState('');
   const [googleCalendarLoading, setGoogleCalendarLoading] = useState(false);
   const [googleCalendarError, setGoogleCalendarError] = useState('');
 
@@ -299,6 +303,8 @@ export default function Schedule() {
     const activeToken = getToken() || accessToken;
     if (!activeToken || !weekDates?.mon?.dateStr || !weekDates?.sun?.dateStr) {
       setGoogleCalendarEvents([]);
+      setGoogleCalendars([]);
+      setGoogleCalendarWarning('');
       setGoogleCalendarError('');
       setGoogleCalendarLoading(false);
       return;
@@ -308,11 +314,21 @@ export default function Schedule() {
     try {
       const timeMin = new Date(`${weekDates.mon.dateStr}T00:00:00+07:00`).toISOString();
       const timeMax = new Date(Date.parse(`${weekDates.sun.dateStr}T00:00:00+07:00`) + 86400000).toISOString();
-      const events = await fetchPrimaryCalendarEvents(activeToken, { timeMin, timeMax });
-      setGoogleCalendarEvents(events);
+      const result = await fetchAccountCalendarEvents(activeToken, { timeMin, timeMax });
+      setGoogleCalendars(result.calendars || []);
+      setGoogleCalendarEvents(result.events || []);
+      setGoogleCalendarWarning(result.failedCalendars?.length
+        ? (isTh ? `โหลดบางปฏิทินไม่สำเร็จ: ${result.failedCalendars.join(', ')}` : `Some calendars could not be loaded: ${result.failedCalendars.join(', ')}`)
+        : '');
     } catch (err) {
       setGoogleCalendarEvents([]);
-      setGoogleCalendarError(err?.message || (isTh ? 'โหลดปฏิทิน Google ไม่สำเร็จ' : 'Could not load Google Calendar events.'));
+      setGoogleCalendars([]);
+      setGoogleCalendarWarning('');
+      const message = err?.message || '';
+      const needsCalendarPermission = message.includes('403') || message.toLowerCase().includes('insufficient') || message.toLowerCase().includes('forbidden');
+      setGoogleCalendarError(needsCalendarPermission
+        ? (isTh ? 'Google ยังไม่ได้อนุญาตให้อ่านรายชื่อปฏิทิน กรุณาออกจากระบบแล้วเข้าสู่ระบบบัญชี Google เดิมอีกครั้งเพื่ออนุมัติสิทธิ์ Calendar' : 'Google has not granted calendar-list access yet. Sign out and sign back in to this same Google account to approve the Calendar permission.')
+        : (err?.message || (isTh ? 'โหลดปฏิทิน Google ไม่สำเร็จ' : 'Could not load Google Calendar events.')));
     } finally {
       setGoogleCalendarLoading(false);
     }
@@ -787,6 +803,8 @@ export default function Schedule() {
 
       <GoogleCalendarEventsPanel
         events={googleCalendarEvents}
+        calendars={googleCalendars}
+        warning={googleCalendarWarning}
         loading={googleCalendarLoading}
         error={googleCalendarError}
         connected={Boolean(getToken() || accessToken)}

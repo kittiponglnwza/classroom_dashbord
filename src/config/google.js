@@ -12,6 +12,7 @@ export const GOOGLE_CONFIG = {
     'https://www.googleapis.com/auth/drive.appdata',
     'https://www.googleapis.com/auth/drive.readonly',
     'https://www.googleapis.com/auth/calendar.events',
+    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
     'openid',
     'email',
     'profile'

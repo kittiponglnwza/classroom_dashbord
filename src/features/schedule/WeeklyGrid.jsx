@@ -172,6 +172,7 @@ export default function WeeklyGrid({
                       const accentHex = resolveHexColor(entry.color);
                       const isAssign = Boolean(entry.isAssignment);
                       const isExam = Boolean(entry.isExam);
+                      const isGoogleCalendar = Boolean(entry.isGoogleCalendar);
                       const topPct = (entry._lane / laneCount) * 100 + 8 / laneCount;
                       const heightPct = 100 / laneCount - 16 / laneCount;
 
@@ -191,6 +192,7 @@ export default function WeeklyGrid({
                         entry.room,
                         endDateNote,
                         entry.notes,
+                        isGoogleCalendar ? (lang === 'th' ? `${entry.googleCalendarName || 'Google Calendar'} · เปิดในปฏิทิน` : `${entry.googleCalendarName || 'Google Calendar'} · Open in Calendar`) : '',
                       ].filter(Boolean).join(' • ');
 
                       return (

@@ -14,6 +14,7 @@ import { httpClient } from '../utils/httpClient';
 import { AppError } from '../utils/errors';
 
 const CALENDAR_EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const CALENDAR_LIST_URL = 'https://www.googleapis.com/calendar/v3/users/me/calendarList';
 const TIMEZONE = 'Asia/Bangkok';
 const SOURCE_TAG = 'classroom-hub';
 const MAX_CALENDAR_REMINDER_MINUTES = 40320; // Google Calendar API limit: 4 weeks (28 days)
@@ -371,29 +372,55 @@ async function listRemoteHubEvents(tokenRef) {
   return { remoteByKey, unkeyedIds };
 }
 
-/** Read events from the user's primary Google Calendar for display in Schedule. */
-export async function fetchPrimaryCalendarEvents(accessToken, { timeMin, timeMax } = {}) {
-  if (!accessToken) return [];
-  const tokenRef = { token: accessToken, initialStoredToken: getToken() };
+/** List every calendar visible to the currently authenticated Google account. */
+async function listAccountCalendars(tokenRef) {
+  const calendars = [];
+  let pageToken = null;
+  do {
+    const url = new URL(CALENDAR_LIST_URL);
+    url.searchParams.set('maxResults', '250');
+    url.searchParams.set('showDeleted', 'false');
+    if (pageToken) url.searchParams.set('pageToken', pageToken);
+    const data = await calendarRequest(tokenRef, url.toString());
+    for (const calendar of data?.items || []) {
+      if (!calendar?.id || calendar.deleted) continue;
+      calendars.push({
+        id: calendar.id,
+        name: calendar.summary?.trim() || calendar.id,
+        color: calendar.backgroundColor || '',
+        primary: Boolean(calendar.primary),
+        timeZone: calendar.timeZone || '',
+      });
+    }
+    pageToken = data?.nextPageToken || null;
+  } while (pageToken);
+  return calendars;
+}
+
+async function listCalendarEvents(tokenRef, calendar, { timeMin, timeMax } = {}) {
   const events = [];
   let pageToken = null;
-
+  const endpoint = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar.id)}/events`;
   do {
-    const url = new URL(CALENDAR_EVENTS_URL);
+    const url = new URL(endpoint);
     url.searchParams.set('singleEvents', 'true');
     url.searchParams.set('orderBy', 'startTime');
     url.searchParams.set('maxResults', '250');
     if (timeMin) url.searchParams.set('timeMin', timeMin);
     if (timeMax) url.searchParams.set('timeMax', timeMax);
     if (pageToken) url.searchParams.set('pageToken', pageToken);
-
     const data = await calendarRequest(tokenRef, url.toString());
     for (const event of data?.items || []) {
       if (!event?.id || event.status === 'cancelled') continue;
       if (event.extendedProperties?.private?.chSource === SOURCE_TAG) continue;
       const isAllDay = Boolean(event.start?.date);
       events.push({
-        id: event.id,
+        id: `${calendar.id}::${event.id}`,
+        sourceEventId: event.id,
+        calendarId: calendar.id,
+        calendarName: calendar.name,
+        calendarColor: calendar.color,
+        isPrimaryCalendar: calendar.primary,
         title: event.summary?.trim() || '(No title)',
         start: isAllDay ? event.start.date : event.start?.dateTime || '',
         end: isAllDay ? event.end?.date || event.start.date : event.end?.dateTime || '',
@@ -404,8 +431,36 @@ export async function fetchPrimaryCalendarEvents(accessToken, { timeMin, timeMax
     }
     pageToken = data?.nextPageToken || null;
   } while (pageToken);
-
   return events;
+}
+
+export async function fetchAccountCalendarEvents(accessToken, { timeMin, timeMax } = {}) {
+  if (!accessToken) return { calendars: [], events: [], failedCalendars: [] };
+  const tokenRef = { token: accessToken, initialStoredToken: getToken() };
+  const calendars = await listAccountCalendars(tokenRef);
+  const results = await Promise.allSettled(
+    calendars.map((calendar) => listCalendarEvents(tokenRef, calendar, { timeMin, timeMax }))
+  );
+  const events = [];
+  const failedCalendars = [];
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') events.push(...result.value);
+    else {
+      failedCalendars.push(calendars[index].name);
+      logger.warn(`[Calendar Read] Failed to load calendar "${calendars[index].name}":`, result.reason?.message || result.reason);
+    }
+  });
+  events.sort((a, b) => {
+    const aTime = new Date(a.start).getTime();
+    const bTime = new Date(b.start).getTime();
+    return (Number.isNaN(aTime) ? 0 : aTime) - (Number.isNaN(bTime) ? 0 : bTime);
+  });
+  return { calendars, events, failedCalendars };
+}
+
+export async function fetchPrimaryCalendarEvents(accessToken, options = {}) {
+  const result = await fetchAccountCalendarEvents(accessToken, options);
+  return result.events.filter((event) => event.isPrimaryCalendar);
 }
 
 async function deleteRemoteEventById(tokenRef, eventId, contextLabel) {
