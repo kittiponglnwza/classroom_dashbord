@@ -2,7 +2,7 @@ import { useState, useRef, useContext } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import {
   X, HelpCircle, BookOpen, CalendarDays, GraduationCap,
-  Bell, Puzzle, Download, ShieldCheck, ArrowRight, PlayCircle
+  Puzzle, Download, ShieldCheck, ArrowRight, PlayCircle
 } from 'lucide-react';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { AuthContext } from '../contexts/AuthContext';
@@ -94,7 +94,7 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = 
 
         {/* Navigation Tabs */}
         <div className="px-5 pt-4 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 bg-[var(--app-bg)] border border-[var(--border)] p-1 rounded-lg gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 bg-[var(--app-bg)] border border-[var(--border)] p-1 rounded-lg gap-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
