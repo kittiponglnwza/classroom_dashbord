@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useId, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   User,
@@ -8,7 +8,6 @@ import {
   LogOut,
   LogIn,
   Calendar,
-  MessageSquare,
   Clock,
   GraduationCap,
   ClipboardList,
@@ -24,6 +23,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { syncManager } from '../services/SyncManager';
+import { examRepository } from '../repositories/examRepository';
 import { getAssignments, getSchedule, getResources } from '../utils/storage';
 import { decodeKmutnbStudentId } from '../utils/kmutnbStudentId';
 import { resolveAccountContext } from '../utils/accountMode';
