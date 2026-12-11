@@ -33,7 +33,7 @@ The app uses the Google Identity Services (GIS) Token Client (`window.google.acc
 
 ## 4. Retired Outbound Notification Integrations
 
-The web application no longer requests the Gmail send OAuth scope or runs automatic Gmail/Discord notification evaluation during Classroom sync. The in-app bell retains notification history and Google Calendar controls.
+The web application no longer requests the Gmail send OAuth scope or runs automatic Gmail/Discord notification evaluation during Classroom sync. The in-app bell retains notification history and Google Calendar controls. Legacy Discord webhook values already saved in older local/Drive settings are not automatically purged by this change; they are no longer used by the web app's sync-triggered send path.
 
 Previously installed Google Apps Script projects run independently of this website. Users who installed one must remove its time-driven trigger in [Google Apps Script](https://script.google.com/) or disable/delete the project themselves; deploying this web change cannot stop an existing script.
 
