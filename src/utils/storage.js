@@ -24,6 +24,9 @@ const GLOBAL_DEVICE_KEYS = new Set([
   'classroom_hub_language',
   'classroom_hub_exam_layout',
   'classroom_hub_dashboard_view',
+  'classroom_hub_home_assignment_view',
+  'classroom_hub_home_announcement_view',
+  'classroom_hub_courses_view',
   'classroom_hub_schema_version'
 ]);
 
