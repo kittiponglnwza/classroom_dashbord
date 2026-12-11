@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
+import { usePersistentView } from '../hooks/usePersistentView';
 import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import AssignmentCard from '../components/AssignmentCard';
 import AttachmentRow from '../components/AttachmentRow';
@@ -426,7 +427,7 @@ export default function Courses() {
   const activeTab = searchParams.get('tab') || 'resources';
   const selectedTopicId = searchParams.get('topic') || 'all';
   const highlightedId = searchParams.get('highlight') || '';
-  const viewMode = searchParams.get('view') || 'grid';
+  const [viewMode, setViewMode] = usePersistentView('classroom_hub_courses_view', 'grid', searchParams.get('view'));
   const searchQuery = searchParams.get('q') || '';
   const [courseSearch, setCourseSearch] = useState('');
   const [showHidden, setShowHidden] = useState(false);
@@ -748,7 +749,7 @@ export default function Courses() {
               <div className="flex items-center bg-[var(--surface)] border border-[var(--border)] rounded-lg p-1 gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => updateParams({ view: 'grid' })}
+                  onClick={() => { setViewMode('grid'); updateParams({ view: 'grid' }); }}}
                   className={`w-9 h-9 xl:w-7 xl:h-7 rounded transition-colors cursor-pointer flex items-center justify-center ${
                     viewMode === 'grid'
                       ? 'bg-[var(--surface-elevated)] text-[var(--primary-bright)]'
@@ -760,7 +761,7 @@ export default function Courses() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateParams({ view: 'list' })}
+                  onClick={() => { setViewMode('list'); updateParams({ view: 'list' }); }}}
                   className={`w-9 h-9 xl:w-7 xl:h-7 rounded transition-colors cursor-pointer flex items-center justify-center ${
                     viewMode === 'list'
                       ? 'bg-[var(--surface-elevated)] text-[var(--primary-bright)]'
