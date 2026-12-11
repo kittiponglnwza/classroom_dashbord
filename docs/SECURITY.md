@@ -13,7 +13,7 @@ The app uses the Google Identity Services (GIS) Token Client (`window.google.acc
   - Sync and alerts: `drive.appdata`, `calendar.events`
   - Identity: `openid`, `email`, `profile`
 - **Logout vs closing a tab & Public PC Mode (`Remember me` unchecked)**:
-  - When **Remember me** is **unchecked**, `StorageRepository` switches to ephemeral `sessionStorage` so academic grades, Student IDs, exam seating, and Discord Webhook URLs never touch persistent `localStorage` on disk and vanish automatically when the tab closes.
+  - When **Remember me** is **unchecked**, `StorageRepository` switches to ephemeral `sessionStorage` so academic grades, Student IDs, and exam seating never touch persistent `localStorage` on disk and vanish automatically when the tab closes.
   - When **Remember me** is **enabled** (default for personal devices), closing the tab clears `sessionStorage` (and therefore the OAuth token) while retaining the remembered account card on the Sign-In gate for one-click re-login and auto-sync.
   - Clicking **Disconnect** revokes the active token with Google (`window.google.accounts.oauth2.revoke`), wipes all user-scoped caches via `resetDatabase(email)`, and dispatches `CLEAR_EXTENSION_CACHE` to wipe any cached KMUTNB Reg snapshots in the companion extension.
 - **Verified Account Isolation**: Interactive sign-in defers Google Drive `appDataFolder` sync and exam seating sync until `ClassroomService.fetchProfile` verifies the token owner's email (`verified_email` binding), preventing cross-account contamination when switching accounts.
@@ -42,7 +42,7 @@ Previously installed Google Apps Script projects run independently of this websi
 
 Production deployments on Vercel apply these headers in `vercel.json`:
 
-- `Content-Security-Policy`: Restricts scripts to `'self' https://accounts.google.com`, connections to `'self'`, Google APIs, and official Discord webhook domains, frames to `https://accounts.google.com`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, and `object-src 'none'`.
+- `Content-Security-Policy`: Restricts scripts to `'self' https://accounts.google.com`, connections to `'self'` and required Google APIs, frames to `https://accounts.google.com`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, and `object-src 'none'`.
 - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
 - `Cross-Origin-Opener-Policy: same-origin-allow-popups`
 - `X-Frame-Options: DENY`
