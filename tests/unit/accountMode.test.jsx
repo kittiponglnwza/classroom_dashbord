@@ -386,7 +386,7 @@ describe('Adaptive Account Mode (TC-01 to TC-18)', () => {
     expect(screen.getAllByRole('button', { name: /Add Class/i }).length).toBeGreaterThan(0);
   });
 
-  it('TC-14: Home and NextExamWidget show neutral non-KMUTNB copy when schedule and exams are empty', () => {
+  it('TC-14: Home shows the countdown shortcut without the duplicate Next Exam panel', () => {
     renderWithMockProviders(<Home />, {
       profile: { name: 'Chula Student', email: 'student@chula.ac.th', studentId: '' },
       lang: 'en',
@@ -395,7 +395,8 @@ describe('Adaptive Account Mode (TC-01 to TC-18)', () => {
 
     expect(screen.getByRole('link', { name: 'Go to Schedule' })).toHaveAttribute('href', '/schedule');
     expect(screen.queryByText(/KMUTNB Reg/i)).toBeNull();
-    expect(screen.getByText(/Add exams manually/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'No upcoming exam' })).toHaveAttribute('href', '/exam-room');
+    expect(screen.queryByText(/Add exams manually/i)).toBeNull();
   });
 
   // ── Settings, Hunter Card & QuickGuide (TC-15 to TC-17) ─────────────────
