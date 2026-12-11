@@ -50,7 +50,7 @@ The web application does not currently send outbound Gmail or Discord notificati
 
 Previously installed Google Apps Script projects are independent of the web app and must be disabled by removing their time-driven triggers in the user's Google account.
 
-## 6. KMUTNB Exam Seating Proxy
+## 5. KMUTNB Exam Seating Proxy
 
 - **Endpoint**: `GET /api/exam-room?IDcard={studentId}`
 - **Routing & Guards**:
@@ -58,7 +58,7 @@ Previously installed Google Apps Script projects are independent of the web app 
   - Production (`api/exam-room.js` + `vercel.json`): Serverless proxy that validates a 13-digit `IDcard`, verifies the caller's `Authorization: Bearer <token>` against Google `tokeninfo` (`aud`/`azp`), checks same-origin headers, enforces per-user/per-IP rate limits (Upstash Redis REST if configured, in-memory fallback otherwise), and forwards only `?IDcard=...` to SciBase without forwarding auth headers.
 - **Notes**: Uses a 15-second client timeout (`examApi.js`) and rejects responses containing `<div id="root">` (SPA shell fallback) as an upstream 502 error. Because the upstream university endpoint uses plain HTTP, student IDs are not encrypted on the proxy-to-university leg.
 
-## 7. Retry and Error Handling (`httpClient.js`)
+## 6. Retry and Error Handling (`httpClient.js`)
 
 Google API calls run through `httpClient.request` with a 10-second request timeout:
 
