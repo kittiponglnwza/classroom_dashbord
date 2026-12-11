@@ -14,6 +14,7 @@ import { ToastContext } from '../contexts/ToastContext';
 import { useExams } from '../hooks/useExams';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { getToken, getActiveEmail } from '../utils/storage';
+import { fetchPrimaryCalendarEvents } from '../services/calendarSync';
 import { resolveAccountContext } from '../utils/accountMode';
 import { parseExamDate } from '../utils/examDate';
 import { parseLocalDateInput } from '../utils/dateUtils';
@@ -41,6 +42,7 @@ import MiniCalendarPopover from '../features/schedule/MiniCalendarPopover';
 import WeeklyGrid from '../features/schedule/WeeklyGrid';
 import DailyList from '../features/schedule/DailyList';
 import ScheduleModal from '../features/schedule/ScheduleModal';
+import GoogleCalendarEventsPanel from '../features/schedule/GoogleCalendarEventsPanel';
 
 // ─── MAIN MINIMALIST SCHEDULE PAGE ─────────────────────────────────
 export default function Schedule() {
@@ -104,6 +106,9 @@ export default function Schedule() {
   const [showAssignmentsLayer, setShowAssignmentsLayer] = useState(true);
   const [showWeekendOverride, setShowWeekendOverride] = useState(false);
   const [calSyncState, setCalSyncState] = useState(calendarSyncManager.state);
+  const [googleCalendarEvents, setGoogleCalendarEvents] = useState([]);
+  const [googleCalendarLoading, setGoogleCalendarLoading] = useState(false);
+  const [googleCalendarError, setGoogleCalendarError] = useState('');
 
   const miniCalRef = useRef(null);
   const moreMenuRef = useRef(null);
@@ -246,6 +251,48 @@ export default function Schedule() {
   const weekDates = useMemo(() => getWeekDates(weekOffset, lang), [weekOffset, lang]);
   const monthHeader = useMemo(() => getMonthHeaderLabel(weekDates, lang), [weekDates, lang]);
   const weekRangeStr = weekDates?.mon && weekDates?.sun ? `${weekDates.mon.formatted} – ${weekDates.sun.formatted}` : '';
+
+  const loadGoogleCalendarEvents = useCallback(async () => {
+    const activeToken = getToken() || accessToken;
+    if (!activeToken || !weekDates?.mon?.dateStr || !weekDates?.sun?.dateStr) {
+      setGoogleCalendarEvents([]);
+      setGoogleCalendarError('');
+      setGoogleCalendarLoading(false);
+      return;
+    }
+    setGoogleCalendarLoading(true);
+    setGoogleCalendarError('');
+    try {
+      const timeMin = new Date(`${weekDates.mon.dateStr}T00:00:00+07:00`).toISOString();
+      const timeMax = new Date(Date.parse(`${weekDates.sun.dateStr}T00:00:00+07:00`) + 86400000).toISOString();
+      const events = await fetchPrimaryCalendarEvents(activeToken, { timeMin, timeMax });
+      setGoogleCalendarEvents(events);
+    } catch (err) {
+      setGoogleCalendarEvents([]);
+      setGoogleCalendarError(err?.message || (isTh ? 'โหลดปฏิทิน Google ไม่สำเร็จ' : 'Could not load Google Calendar events.'));
+    } finally {
+      setGoogleCalendarLoading(false);
+    }
+  }, [accessToken, isTh, weekDates?.mon?.dateStr, weekDates?.sun?.dateStr]);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      if (!active) return;
+      await loadGoogleCalendarEvents();
+    };
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    load();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [loadGoogleCalendarEvents]);
 
   const weekStatusInfo = useMemo(() => {
     let totalRecurring = 0;
@@ -691,6 +738,15 @@ export default function Schedule() {
           </span>
         </div>
       )}
+
+      <GoogleCalendarEventsPanel
+        events={googleCalendarEvents}
+        loading={googleCalendarLoading}
+        error={googleCalendarError}
+        connected={Boolean(getToken() || accessToken)}
+        onRefresh={loadGoogleCalendarEvents}
+        lang={lang}
+      />
 
       {viewType === 'weekly' ? (
         <WeeklyGrid

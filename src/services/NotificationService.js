@@ -19,6 +19,7 @@ import { examRepository } from '../repositories/examRepository';
 import { getMergedExams } from '../utils/examMerger';
 import { escapeHtml, sanitizeExternalUrl } from '../utils/sanitize';
 import { NOTIFICATION_CONFIG } from '../config/notification';
+import { DISCORD_NOTIFICATIONS_ENABLED } from '../config/notificationChannels';
 import { logger } from '../utils/logger';
 import { getCalendarDaysDiff, parseLocalDateInput } from '../utils/dateUtils';
 import { getHexColor } from '../utils/colors';
@@ -363,6 +364,9 @@ export class NotificationService {
    * and optional Daily Digest) when the workspace is active.
    */
   static async evaluateScheduleTick(toEmail, context = {}) {
+    if (!DISCORD_NOTIFICATIONS_ENABLED) {
+      return { sentCount: 0, candidateCount: 0, deferredCount: 0, failedCount: 0, skippedReason: 'discord_disabled' };
+    }
     if (!toEmail) {
       return { sentCount: 0, candidateCount: 0, deferredCount: 0, failedCount: 0, skippedReason: 'missing_email' };
     }
@@ -569,6 +573,7 @@ export class NotificationService {
     const alertSettings = getAlertSettings(toEmail);
     const isDiscordValid = DiscordService.validateWebhookUrl(alertSettings.discordWebhookUrl).valid;
     const isDiscordAutomatedHere = Boolean(
+      DISCORD_NOTIFICATIONS_ENABLED &&
       alertSettings.discordEnabled &&
         isDiscordValid &&
         alertSettings.deliveryAuthority !== 'apps_script'
@@ -972,6 +977,7 @@ export class NotificationService {
     const isEmailEnabled = getEnableEmailAlerts(toEmail);
     const alertSettings = getAlertSettings(toEmail);
     const isDiscordAutomatedHere = Boolean(
+      DISCORD_NOTIFICATIONS_ENABLED &&
       alertSettings.discordEnabled &&
         alertSettings.deliveryAuthority !== 'apps_script' &&
         DiscordService.validateWebhookUrl(alertSettings.discordWebhookUrl).valid
