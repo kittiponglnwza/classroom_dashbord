@@ -316,7 +316,7 @@ export default function Schedule() {
     } finally {
       setGoogleCalendarLoading(false);
     }
-  }, [accessToken, isTh, weekDates?.mon?.dateStr, weekDates?.sun?.dateStr]);
+  }, [accessToken, isTh, weekDates]);
 
   useEffect(() => {
     let active = true;
