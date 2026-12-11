@@ -32,5 +32,18 @@ describe('TaskStats', () => {
     // The percentage of done/total: (2/4) * 100 = 50%
     expect(screen.getByText(/50%/)).toBeInTheDocument();
   });
+
+  it('links overview cards to all assignments, To Do, completed, and exam seating', () => {
+    render(
+      <MemoryRouter>
+        <TaskStats assignments={mockAssignments} lang="en" exams={[]} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('link', { name: 'View all 4 assignments' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('link', { name: 'View To Do assignments (1)' })).toHaveAttribute('href', '/dashboard?status=todo');
+    expect(screen.getByRole('link', { name: 'View completed assignments (2)' })).toHaveAttribute('href', '/dashboard?status=done');
+    expect(screen.getByRole('link', { name: 'No upcoming exam' })).toHaveAttribute('href', '/exam-room');
+  });
 });
 

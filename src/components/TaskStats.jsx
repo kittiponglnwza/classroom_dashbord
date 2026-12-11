@@ -88,60 +88,63 @@ const ExamCountdownCard = ({ exams = [], lang }) => {
     <Link
       to="/exam-room"
       aria-label={accessibleLabel}
-      className="relative overflow-hidden bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3 min-h-[152px] text-left transition-[border-color,transform] hover:border-[var(--primary-bright)] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
+      className="relative overflow-hidden bg-[var(--surface)] border border-[var(--border)] rounded-[14px] p-5 sm:p-6 flex flex-col justify-between gap-3 min-h-[160px] text-left transition-colors hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
       style={{
-        backgroundImage: "linear-gradient(105deg, rgba(13, 16, 23, 0.95) 0%, rgba(13, 16, 23, 0.84) 58%, rgba(13, 16, 23, 0.74) 100%), url('/exam-countdown-bg.jpg')",
+        backgroundImage: "url('/exam-countdown-bg.jpg')",
         backgroundPosition: 'center 43%',
         backgroundSize: 'cover',
       }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-white/80 font-normal truncate">
-          {lang === 'en' ? 'Exam Countdown' : 'นับถอยหลังสอบ'}
-        </p>
-        <Timer size={16} strokeWidth={1.5} className="text-[var(--primary-bright)] shrink-0" />
-      </div>
-
-      {exam ? (
-        <div className="min-w-0">
-          <p className="text-[10px] text-white/65 mb-1">{countdownDescription}</p>
-          {remainingSeconds === null ? (
-            <p className="text-xl font-medium text-white leading-tight">
-              {lang === 'en' ? 'Time not set' : 'ไม่มีเวลาสอบ'}
-            </p>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-4 max-w-[188px]">
-                <div className="min-w-0">
-                  <p className="text-[26px] sm:text-[28px] font-semibold text-white leading-none tabular-nums">{weeks}</p>
-                  <p className="text-[10px] text-white/70 mt-1">{unitLabels.weeks}</p>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[26px] sm:text-[28px] font-semibold text-white leading-none tabular-nums">{days}</p>
-                  <p className="text-[10px] text-white/70 mt-1">{unitLabels.days}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-3 mt-2.5 pt-2 border-t border-white/15 max-w-[216px]">
-                {timeUnits.map((unit) => (
-                  <div key={unit.label} className="min-w-0">
-                    <p className="font-mono text-[15px] sm:text-base font-medium text-white leading-none tabular-nums">
-                      {String(unit.value).padStart(2, '0')}
-                    </p>
-                    <p className="text-[9px] text-white/65 mt-1">{unit.label}</p>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-          <p className="text-[11px] text-white/75 truncate mt-1.5" title={exam.courseName}>
-            {exam.courseName}
+      <span aria-hidden="true" className="absolute inset-0 bg-[rgba(13,16,23,0.78)]" />
+      <div className="relative z-10 flex flex-1 flex-col justify-between gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[12px] sm:text-[13px] text-white/85 font-medium truncate">
+            {lang === 'en' ? 'Exam Countdown' : 'นับถอยหลังสอบ'}
           </p>
+          <Timer size={16} strokeWidth={1.5} aria-hidden="true" className="text-white/75 shrink-0" />
         </div>
-      ) : (
-        <p className="text-2xl font-medium text-white leading-none">
-          {lang === 'en' ? 'No Exam' : 'ไม่มีสอบ'}
-        </p>
-      )}
+
+        {exam ? (
+          <div className="min-w-0">
+            <p className="text-[11px] text-white/75 mb-1">{countdownDescription}</p>
+            {remainingSeconds === null ? (
+              <p className="text-base font-semibold text-white leading-tight">
+                {lang === 'en' ? 'Time not set' : 'ไม่มีเวลาสอบ'}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-4 max-w-[200px]">
+                  <div className="min-w-0">
+                    <p className="text-[30px] sm:text-[32px] font-semibold text-white leading-none tabular-nums">{weeks}</p>
+                    <p className="text-[11px] text-white/75 mt-1">{unitLabels.weeks}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[30px] sm:text-[32px] font-semibold text-white leading-none tabular-nums">{days}</p>
+                    <p className="text-[11px] text-white/75 mt-1">{unitLabels.days}</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3 mt-3 pt-2 border-t border-white/15 max-w-[232px]">
+                  {timeUnits.map((unit) => (
+                    <div key={unit.label} className="min-w-0">
+                      <p className="font-mono text-lg font-semibold text-white leading-none tabular-nums">
+                        {String(unit.value).padStart(2, '0')}
+                      </p>
+                      <p className="text-[10px] text-white/75 mt-1">{unit.label}</p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="text-xs text-white/85 leading-snug mt-2 line-clamp-2 break-words" title={exam.courseName}>
+              {exam.courseName}
+            </p>
+          </div>
+        ) : (
+          <p className="text-[30px] font-semibold text-white leading-none">
+            {lang === 'en' ? 'No Exam' : 'ไม่มีสอบ'}
+          </p>
+        )}
+      </div>
     </Link>
   );
 };
@@ -158,63 +161,69 @@ const TaskStats = React.memo(function TaskStats({ assignments = [], lang = 'en',
     {
       label: t('allAssignments', lang),
       value: total,
+      subValue: lang === 'en' ? 'Tracked coursework' : 'งานที่กำลังติดตาม',
+      to: '/dashboard',
+      ariaLabel: lang === 'en' ? `View all ${total} assignments` : `ดูงานทั้งหมด ${total} รายการ`,
       icon: ClipboardList,
-      accent: false,
     },
     {
       label: t('todo', lang),
       value: todo,
+      subValue: lang === 'en' ? 'Waiting to be started' : 'รอเริ่มทำ',
+      to: '/dashboard?status=todo',
+      ariaLabel: lang === 'en' ? `View To Do assignments (${todo})` : `ดูงานที่ต้องทำ ${todo} รายการ`,
       icon: ListTodo,
-      accent: false,
     },
     {
       label: t('completed', lang),
       value: done,
+      subValue: lang === 'en' ? 'Marked as done' : 'ทำเครื่องหมายว่าเสร็จแล้ว',
+      to: '/dashboard?status=done',
+      ariaLabel: lang === 'en' ? `View completed assignments (${done})` : `ดูงานที่เสร็จแล้ว ${done} รายการ`,
       icon: CheckCircle2,
-      accent: false,
     }
   ];
   const renderStat = (stat) => {
     const Icon = stat.icon;
     return (
-      <div
+      <Link
         key={stat.label}
-        className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3"
+        to={stat.to}
+        aria-label={stat.ariaLabel}
+        className="group bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)] rounded-[14px] p-5 sm:p-6 flex flex-col justify-between gap-5 min-h-[160px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--app-bg)]"
       >
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-[var(--text-secondary)] font-normal truncate">{stat.label}</p>
+          <p className="text-[12px] sm:text-[13px] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] font-medium truncate">
+            {stat.label}
+          </p>
           <Icon
             size={16}
             strokeWidth={1.5}
-            className={stat.accent ? 'text-[var(--primary-bright)] shrink-0' : 'text-[var(--text-muted)] shrink-0'}
+            aria-hidden="true"
+            className="text-[var(--text-muted)] shrink-0"
           />
         </div>
         <div className="min-w-0">
-          <h4
-            className="text-2xl sm:text-[28px] font-medium text-[var(--text-heading)] leading-none tabular-nums truncate"
-            title={String(stat.value)}
-          >
+          <p className="text-[32px] sm:text-4xl font-semibold text-[var(--text-heading)] leading-none tabular-nums">
             {stat.value}
-          </h4>
-          {stat.subValue && (
-            <p className="text-[11px] text-[var(--text-muted)] truncate mt-2" title={stat.subValue}>
-              {stat.subValue}
-            </p>
-          )}
+          </p>
+          <p className="text-xs text-[var(--text-muted)] mt-2 leading-snug">
+            {stat.subValue}
+          </p>
         </div>
-      </div>
+      </Link>
     );
   };
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {stats.slice(0, 2).map(renderStat)}
         <ExamCountdownCard exams={exams} lang={lang} />
         {stats.slice(2).map(renderStat)}
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[14px] p-5 sm:p-6">
         <div className="flex items-center justify-between text-xs mb-2.5">
           <span className="font-medium text-[var(--text-primary)]">{t('completionProgress', lang)}</span>
           <span className="font-mono font-medium text-[var(--primary-bright)] tabular-nums">
