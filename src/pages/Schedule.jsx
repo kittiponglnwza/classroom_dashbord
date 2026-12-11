@@ -14,7 +14,7 @@ import { ToastContext } from '../contexts/ToastContext';
 import { useExams } from '../hooks/useExams';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { getToken, getActiveEmail } from '../utils/storage';
-import { fetchAccountCalendarEvents } from '../services/calendarSync';
+import { fetchAccountCalendarEvents, filterPersonalCalendarEvents } from '../services/calendarSync';
 import { resolveAccountContext } from '../utils/accountMode';
 import { parseExamDate } from '../utils/examDate';
 import { parseLocalDateInput } from '../utils/dateUtils';
@@ -316,7 +316,7 @@ export default function Schedule() {
       const timeMax = new Date(Date.parse(`${weekDates.sun.dateStr}T00:00:00+07:00`) + 86400000).toISOString();
       const result = await fetchAccountCalendarEvents(activeToken, { timeMin, timeMax });
       setGoogleCalendars(result.calendars || []);
-      setGoogleCalendarEvents(result.events || []);
+      setGoogleCalendarEvents(filterPersonalCalendarEvents(result.events || [], activeEmail));
       setGoogleCalendarWarning(result.failedCalendars?.length
         ? (isTh ? `โหลดบางปฏิทินไม่สำเร็จ: ${result.failedCalendars.join(', ')}` : `Some calendars could not be loaded: ${result.failedCalendars.join(', ')}`)
         : '');
@@ -332,7 +332,7 @@ export default function Schedule() {
     } finally {
       setGoogleCalendarLoading(false);
     }
-  }, [accessToken, isTh, weekDates]);
+  }, [accessToken, activeEmail, isTh, weekDates]);
 
   useEffect(() => {
     let active = true;
