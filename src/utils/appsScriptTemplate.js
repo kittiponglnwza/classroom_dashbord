@@ -58,6 +58,7 @@ export function getAppsScriptTemplate(hiddenCourseIds = [], options = {}) {
     : [];
   const hiddenArrayStr = JSON.stringify(safeHiddenIds);
 
+  const safeWebhookUrl = 'YOUR_DISCORD_WEBHOOK_URL_HERE';
   const enableDiscord = false;
   const enableEmail = options?.enableEmail !== undefined ? Boolean(options.enableEmail) : false;
   const notifyNewPosts = options?.notifyNewPosts !== undefined ? Boolean(options.notifyNewPosts) : true;
