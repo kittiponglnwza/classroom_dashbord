@@ -212,6 +212,42 @@ describe('Google Calendar Sync Deduplication, Reconciliation & Reminders', () =>
     expect(remoteEvents).toHaveLength(1);
   });
 
+  it('patches only reminders on writable personal events and skips recurring/read-only calendars', async () => {
+    const patchCalls = [];
+    vi.spyOn(httpClient, 'request').mockImplementation(async (url, opts = {}) => {
+      const method = (opts.method || 'GET').toUpperCase();
+      if (method === 'GET' && url.includes('privateExtendedProperty=chSource')) return { items: [] };
+      if (method === 'GET' && url.includes('/users/me/calendarList')) {
+        return { items: [
+          { id: 'owned', summary: 'Personal', accessRole: 'owner' },
+          { id: 'readonly', summary: 'Shared', accessRole: 'reader' },
+          { id: 'holidays', summary: 'Holidays in Thailand', accessRole: 'reader' }
+        ] };
+      }
+      if (method === 'GET' && url.includes('/calendars/owned/events')) {
+        return { items: [
+          { id: 'timed', start: { dateTime: '2026-12-20T10:00:00+07:00' }, end: { dateTime: '2026-12-20T11:00:00+07:00' }, creator: { email }, organizer: { email } },
+          { id: 'allday', start: { date: '2026-12-21' }, end: { date: '2026-12-22' }, creator: { email }, organizer: { email } },
+          { id: 'recurring-instance', recurringEventId: 'series', start: { dateTime: '2026-12-22T10:00:00+07:00' }, end: { dateTime: '2026-12-22T11:00:00+07:00' }, creator: { email } }
+        ] };
+      }
+      if (method === 'PATCH') {
+        patchCalls.push({ url, body: JSON.parse(opts.body) });
+        return { id: url.split('/').pop() };
+      }
+      return { items: [] };
+    });
+
+    await syncClassroomDataToCalendar('token', email, {});
+    expect(patchCalls).toHaveLength(2);
+    expect(patchCalls.map((call) => call.body)).toEqual([
+      { reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 30 }] } },
+      { reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 3780 }] } }
+    ]);
+    expect(patchCalls.every((call) => Object.keys(call.body).length === 1)).toBe(true);
+    expect(patchCalls.some((call) => call.url.includes('readonly'))).toBe(false);
+  });
+
   it('uses separate default reminder schedules for assignments and exams', () => {
     expect(buildDefaultEventReminders('assignment')).toEqual({
       useDefault: false,
