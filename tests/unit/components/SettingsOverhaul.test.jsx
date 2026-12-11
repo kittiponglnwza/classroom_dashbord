@@ -89,21 +89,10 @@ describe('Modular Settings UI Overhaul (Student Pass, Live Discord Preview, Clou
     expect(screen.getByText('ซิงก์ปฏิทิน Google Calendar')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /ซิงก์ตอนนี้/i })).toBeInTheDocument();
 
-    // Switch to Discord Assistant category -> verify live embed preview updates per selected template
-    fireEvent.click(screen.getByTestId('settings-nav-discord'));
-    const embedCard = screen.getByTestId('discord-live-embed-card');
-    expect(embedCard.textContent).toContain('Distributed Systems');
-
-    fireEvent.click(screen.getByTestId('preview-mode-assignment'));
-    expect(screen.getByTestId('discord-live-embed-card').textContent).toContain('Distributed Consensus Lab');
-
-    // 24/7 Cloud Script is hidden from main tabs and main Discord view; tucked inside Advanced
-    expect(screen.queryByTestId('settings-nav-cloud')).not.toBeInTheDocument();
+    // Discord was intentionally retired; Settings must not expose its controls.
+    expect(screen.queryByTestId('settings-nav-discord')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('discord-live-embed-card')).not.toBeInTheDocument();
     expect(screen.queryByTestId('copy-apps-script-btn')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /ขั้นสูง/i }));
-    fireEvent.click(screen.getByTestId('toggle-optional-cloud-script'));
-    expect(screen.getByTestId('copy-apps-script-btn')).toBeInTheDocument();
   });
 
   it('deep-links via ?tab=about and renders the GitHub Developer & Repository Showcase', () => {

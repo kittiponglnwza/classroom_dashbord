@@ -6,7 +6,7 @@ import { AuthProvider } from '../../src/contexts/AuthContext';
 import { SettingsProvider } from '../../src/contexts/SettingsContext';
 import { ToastProvider } from '../../src/contexts/ToastContext';
 import { ClassroomProvider } from '../../src/contexts/ClassroomContext';
-import { setActiveEmail, saveToken, getSchedule, getAcademicData } from '../../src/utils/storage';
+import { setActiveEmail, saveToken, saveProfile, getSchedule, getAcademicData } from '../../src/utils/storage';
 import { examRepository } from '../../src/repositories/examRepository';
 import { hashStudentIdForBridge } from '../../src/utils/kmutnbStudentId';
 
@@ -186,7 +186,9 @@ describe('Chrome Extension Auto-Sync Bridge', () => {
   });
 
   it('blocks extension snapshot auto-import when studentIdHash belongs to another student', async () => {
-    setActiveEmail('s6704062611115@email.kmutnb.ac.th');
+    const email = 's6704062611115@email.kmutnb.ac.th';
+    setActiveEmail(email);
+    saveProfile({ email, studentId: '6704062611115' }, email);
     renderAcademicApp();
 
     // Snapshot captured from a different student ID (6704062699999)

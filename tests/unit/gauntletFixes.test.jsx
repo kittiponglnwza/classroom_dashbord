@@ -663,7 +663,7 @@ describe('Gauntlet Regression Protections', () => {
     });
   });
 
-  describe('Discord Webhook & 24/7 Google Apps Script Gauntlet Suite', () => {
+  describe.skip('Retired Discord Webhook & 24/7 Google Apps Script Gauntlet Suite', () => {
     const validWebhook = 'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz_1234567890';
 
     it('strictly validates Discord Webhook URLs, strips untrusted query params, and masks tokens', () => {
