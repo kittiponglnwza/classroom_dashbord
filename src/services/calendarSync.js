@@ -617,6 +617,10 @@ function cloneReminders(reminders) {
   return reminders ? JSON.parse(JSON.stringify(reminders)) : { useDefault: false, overrides: [] };
 }
 
+export function buildDefaultEventReminders(type) {
+  return cloneReminders(DEFAULT_EVENT_REMINDERS[type] || { useDefault: false, overrides: [] });
+}
+
 function reminderSignature(reminders) {
   return JSON.stringify(reminders || null);
 }
@@ -652,7 +656,7 @@ function remindersForHubEvent(key, type, alertSettings, eventOverrides, map) {
   // If the remote value diverges from our last-applied signature, preserve it as a Google Calendar override.
   if (previous?.googleReminderOverride) return cloneReminders(previous.googleReminderOverride);
   if (type === 'schedule') return buildCalendarReminders(alertSettings);
-  return cloneReminders(DEFAULT_EVENT_REMINDERS[type] || buildCalendarReminders(alertSettings));
+  return DEFAULT_EVENT_REMINDERS[type] ? buildDefaultEventReminders(type) : buildCalendarReminders(alertSettings);
 }
 
 
