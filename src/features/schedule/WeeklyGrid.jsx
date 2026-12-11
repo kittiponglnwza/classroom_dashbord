@@ -34,13 +34,14 @@ export default function WeeklyGrid({
     const activeExams = [];
     const activeRegular = [];
     const activeAssigns = [];
+    const activeGoogleCalendar = [];
 
     schedule.forEach((entry) => {
       const dayDateStr = weekDates[entry.day]?.dateStr;
       if (!dayDateStr) return;
       if (!isScheduleEntryActiveOnDate(entry, dayDateStr)) return;
       if (entry.isGoogleCalendar) {
-        activeRegular.push(entry);
+        activeGoogleCalendar.push(entry);
       } else if (entry.isExam) {
         activeExams.push(entry);
       } else if (entry.isAssignment) {
@@ -51,7 +52,7 @@ export default function WeeklyGrid({
     });
 
     const filteredRegular = filterOutExamConflicts(activeRegular, activeExams);
-    [...filteredRegular, ...activeExams, ...activeAssigns].forEach((entry) => {
+    [...filteredRegular, ...activeExams, ...activeAssigns, ...activeGoogleCalendar].forEach((entry) => {
       if (map[entry.day]) map[entry.day].push(entry);
     });
     return map;
