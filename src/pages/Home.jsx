@@ -4,7 +4,7 @@ import TaskStats from '../components/TaskStats';
 import AssignmentCard from '../components/AssignmentCard';
 import PageHeader from '../components/PageHeader';
 import SectionHeader from '../components/SectionHeader';
-import { Home as HomeIcon, Calendar, ArrowRight, Megaphone, Clock, Paperclip, MapPin, CalendarDays, X, CheckCircle } from 'lucide-react';
+import { Home as HomeIcon, Calendar, ArrowRight, Megaphone, Clock, Paperclip, MapPin, CalendarDays, X, CheckCircle, LayoutGrid, List } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { getCourseDotClass } from '../utils/colors';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,7 +17,39 @@ import { parseLocalDateInput } from '../utils/dateUtils';
 import { getCookieConsent } from '../utils/cookieConsent';
 import { resolveAccountContext } from '../utils/accountMode';
 import { getActiveEmail } from '../utils/storage';
-import NextExamWidget from '../components/NextExamWidget';
+
+function ViewModeToggle({ view, onChange, label, lang }) {
+  const options = [
+    { mode: 'grid', Icon: LayoutGrid, title: lang === 'en' ? 'Card view' : 'มุมมองการ์ด' },
+    { mode: 'list', Icon: List, title: lang === 'en' ? 'List view' : 'มุมมองรายการ' },
+  ];
+
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--app-bg)] p-0.5"
+    >
+      {options.map(({ mode, Icon, title }) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => onChange(mode)}
+          aria-label={title}
+          aria-pressed={view === mode}
+          title={title}
+          className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
+            view === mode
+              ? 'bg-[var(--surface-elevated)] text-[var(--primary-bright)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
   const { profile } = useAuth();
@@ -32,6 +64,8 @@ export default function Home() {
   const [showWelcome, setShowWelcome] = useState(() => {
     return localStorage.getItem('hide_welcome_banner') !== 'true';
   });
+  const [assignmentView, setAssignmentView] = useState('grid');
+  const [announcementView, setAnnouncementView] = useState('grid');
 
   const handleDismissWelcome = () => {
     setShowWelcome(false);
@@ -68,7 +102,7 @@ export default function Home() {
   }, [visibleResources]);
 
   const activeEmail = (profile?.email || '').toLowerCase().trim();
-  const { allExams, hasCheckedExams, unlistedInfo, isFetching: isFetchingExams, seatingLookupEnabled } = useExams(
+  const { allExams } = useExams(
     activeEmail,
     lang,
     schedule,
@@ -136,26 +170,39 @@ export default function Home() {
               title={t('latestAssignments', lang)}
               icon={Calendar}
               action={
-                pendingCount > 0 ? (
-                  <Link
-                    to="/dashboard"
-                    className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1"
-                  >
-                    <span>{t('viewAll', lang)}</span>
-                    <ArrowRight size={14} strokeWidth={1.5} />
-                  </Link>
+                upcomingAssignments.length > 0 || pendingCount > 0 ? (
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    {upcomingAssignments.length > 0 && (
+                      <ViewModeToggle
+                        view={assignmentView}
+                        onChange={setAssignmentView}
+                        label={lang === 'en' ? 'Assignment layout' : 'รูปแบบรายการงาน'}
+                        lang={lang}
+                      />
+                    )}
+                    {pendingCount > 0 && (
+                      <Link
+                        to="/dashboard"
+                        className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1"
+                      >
+                        <span>{t('viewAll', lang)}</span>
+                        <ArrowRight size={14} strokeWidth={1.5} />
+                      </Link>
+                    )}
+                  </div>
                 ) : null
               }
             />
 
             {upcomingAssignments.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className={assignmentView === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'flex flex-col gap-2'}>
                 {upcomingAssignments.map((assignment) => (
                   <AssignmentCard
                     key={assignment.id}
                     assignment={assignment}
                     onStatusChange={handleStatusChange}
                     lang={lang}
+                    viewMode={assignmentView}
                   />
                 ))}
               </div>
@@ -174,19 +221,27 @@ export default function Home() {
               icon={Megaphone}
               action={
                 recentAnnouncements.length > 0 ? (
-                  <Link
-                    to="/courses"
-                    className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1"
-                  >
-                    <span>{t('viewAll', lang)}</span>
-                    <ArrowRight size={14} strokeWidth={1.5} />
-                  </Link>
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    <ViewModeToggle
+                      view={announcementView}
+                      onChange={setAnnouncementView}
+                      label={lang === 'en' ? 'Announcement layout' : 'รูปแบบประกาศ'}
+                      lang={lang}
+                    />
+                    <Link
+                      to="/courses"
+                      className="text-xs text-[var(--primary-bright)] hover:underline font-medium inline-flex items-center gap-1"
+                    >
+                      <span>{t('viewAll', lang)}</span>
+                      <ArrowRight size={14} strokeWidth={1.5} />
+                    </Link>
+                  </div>
                 ) : null
               }
             />
 
             {recentAnnouncements.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className={announcementView === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
                 {recentAnnouncements.map((ann) => {
                   const formattedDate = new Date(ann.creationTime).toLocaleDateString(lang === 'en' ? 'en-US' : 'th-TH', {
                     day: 'numeric',
@@ -196,40 +251,77 @@ export default function Home() {
                   });
                   const dotClass = getCourseDotClass(ann.courseColor);
 
+                  const courseLabel = ann.courseCode && ann.courseCode !== 'CLASSROOM' ? ann.courseCode : ann.course;
+                  const resourcePath = `/resources/${encodeURIComponent(ann.id)}`;
+
+                  if (announcementView === 'list') {
+                    return (
+                      <Link
+                        key={ann.id}
+                        to={resourcePath}
+                        state={{ from: '/' }}
+                        className="group flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)] sm:flex-row sm:items-center sm:gap-4"
+                      >
+                        <div className="flex min-w-0 items-center gap-3 sm:flex-1">
+                          <span
+                            className="inline-flex max-w-[112px] shrink-0 items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--app-bg)] px-2 py-1 text-[11px] font-mono font-medium text-[var(--text-secondary)]"
+                            title={ann.course}
+                          >
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+                            <span className="truncate">{courseLabel}</span>
+                          </span>
+                          <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text-primary)] transition-colors group-hover:text-[var(--primary-bright)]" title={ann.title}>
+                            {ann.title}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 text-[11px] font-mono tabular-nums text-[var(--text-muted)] sm:shrink-0 sm:justify-end">
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <Clock size={12} strokeWidth={1.5} aria-hidden="true" />
+                            {formattedDate}
+                          </span>
+                          {ann.attachments && ann.attachments.length > 0 && (
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <Paperclip size={12} strokeWidth={1.5} aria-hidden="true" />
+                              {t(ann.attachments.length === 1 ? 'attachmentsCount' : 'attachmentsCountPlural', lang, {
+                                count: ann.attachments.length
+                              })}
+                            </span>
+                          )}
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" className="hidden text-[var(--text-muted)] sm:block" />
+                        </div>
+                      </Link>
+                    );
+                  }
+
                   return (
                     <Link
                       key={ann.id}
-                      to={`/resources/${encodeURIComponent(ann.id)}`}
+                      to={resourcePath}
                       state={{ from: '/' }}
-                      className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)] transition-colors group flex flex-col justify-between h-full"
+                      className="group flex h-full flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-elevated)]"
                     >
-                      <div className="space-y-2.5 flex-1 flex flex-col justify-between">
+                      <div className="flex flex-1 flex-col justify-between space-y-2.5">
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className="inline-flex items-center gap-1.5 text-[11px] font-mono font-medium px-2 py-0.5 rounded bg-[var(--app-bg)] border border-[var(--border)] text-[var(--text-secondary)] truncate max-w-full"
-                              title={ann.course}
-                            >
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
-                              <span className="truncate">
-                                {ann.courseCode && ann.courseCode !== 'CLASSROOM' ? ann.courseCode : ann.course}
-                              </span>
-                            </span>
-                          </div>
-
-                          <p className="text-[13px] text-[var(--text-primary)] group-hover:text-[var(--primary-bright)] font-medium line-clamp-3 leading-relaxed transition-colors">
+                          <span
+                            className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-[var(--border)] bg-[var(--app-bg)] px-2 py-0.5 text-[11px] font-mono font-medium text-[var(--text-secondary)]"
+                            title={ann.course}
+                          >
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+                            <span className="truncate">{courseLabel}</span>
+                          </span>
+                          <p className="line-clamp-3 text-[13px] font-medium leading-relaxed text-[var(--text-primary)] transition-colors group-hover:text-[var(--primary-bright)]">
                             {ann.title}
                           </p>
-
-                          <span className="text-[11px] font-mono text-[var(--text-muted)] flex items-center gap-1.5 shrink-0 tabular-nums">
-                            <Clock size={12} strokeWidth={1.5} />
+                          <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                            <Clock size={12} strokeWidth={1.5} aria-hidden="true" />
                             {formattedDate}
                           </span>
                         </div>
 
                         {ann.attachments && ann.attachments.length > 0 && (
-                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-muted)] pt-2 border-t border-[var(--border)] mt-2 tabular-nums">
-                            <Paperclip size={12} strokeWidth={1.5} className="shrink-0" />
+                          <div className="mt-2 flex items-center gap-1.5 border-t border-[var(--border)] pt-2 text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                            <Paperclip size={12} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
                             <span>
                               {t(ann.attachments.length === 1 ? 'attachmentsCount' : 'attachmentsCountPlural', lang, {
                                 count: ann.attachments.length
@@ -251,7 +343,7 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Right Column: Today's Classes & Next Exam Widget */}
+        {/* Right Column: Today's Classes */}
         <div className="space-y-6">
           <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
@@ -342,14 +434,6 @@ export default function Home() {
             )}
           </div>
 
-          <NextExamWidget
-            allExams={allExams}
-            unlistedInfo={unlistedInfo}
-            hasCheckedExams={hasCheckedExams}
-            isFetchingExams={isFetchingExams}
-            seatingLookupEnabled={seatingLookupEnabled}
-            lang={lang}
-          />
         </div>
       </div>
     </div>
