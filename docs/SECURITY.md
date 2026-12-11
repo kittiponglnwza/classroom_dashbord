@@ -10,7 +10,7 @@ The app uses the Google Identity Services (GIS) Token Client (`window.google.acc
 - **Session-only token storage**: The `access_token` is held in React state (`AuthContext`) and `sessionStorage` (`classroom_hub_access_token`) alongside `classroom_hub_access_token_expires_at` with a 60-second clock-skew guard. It is never written to `localStorage`.
 - **Scopes requested**:
   - Read-only Classroom scopes: `classroom.courses.readonly`, `classroom.coursework.me.readonly`, `classroom.announcements.readonly`, `classroom.courseworkmaterials.readonly`, `classroom.topics.readonly`
-  - Sync and alerts: `drive.appdata`, `calendar.events`, `gmail.send`
+  - Sync and alerts: `drive.appdata`, `calendar.events`
   - Identity: `openid`, `email`, `profile`
 - **Logout vs closing a tab & Public PC Mode (`Remember me` unchecked)**:
   - When **Remember me** is **unchecked**, `StorageRepository` switches to ephemeral `sessionStorage` so academic grades, Student IDs, exam seating, and Discord Webhook URLs never touch persistent `localStorage` on disk and vanish automatically when the tab closes.
@@ -25,18 +25,18 @@ The app uses the Google Identity Services (GIS) Token Client (`window.google.acc
 - **Calendar isolation & event privacy**: `calendarSync.js` tags Classroom Hub events with `extendedProperties.private` metadata so reconciliation only modifies or removes events created by Classroom Hub, and sets `visibility: 'private'` on all synced class, exam, and assignment events so shared/public primary calendars only show `Busy` to external viewers rather than exposing exam rooms or seat numbers.
 - **Companion extension bridge**: `extension/bridge.js` and `ClassroomContext` accept `window.postMessage` events only from the same window and explicit allowed origins (`https://classrooms-hub.vercel.app` and local Vite ports), enforce a 24-hour TTL on captured snapshots, scrub raw grade/timetable text from `chrome.storage.local` immediately upon `ACK_SYNC_COMPLETE`, block auto-import when the logged-in account has no verified 13-digit Student ID, and compare a one-way FNV-1a hash (`hashStudentIdForBridge`) to prevent cross-account overwrites.
 
-## 3. XSS, Email, and URL Protections
+## 3. XSS and URL Protections
 
 - **JSX escaping**: Classroom text and user notes in React are rendered through JSX's default text escaping; `dangerouslySetInnerHTML` is not used. The companion extension's toast in `extension/regContent.js` renders fixed strings and numeric counts inside a Shadow DOM root.
 - **Email MIME and HTML escaping**: Outbound Gmail messages in `NotificationService.js` and `GoogleRepository.js` escape all dynamic text with `escapeHtml()`, restrict course accent colors to a fixed hex allowlist (`getHexColor`), and strip `[\r\n]` from email headers.
 - **URL validation**: External links from Classroom, Drive, YouTube, Forms, and KMUTNB SciBase pass through `sanitizeExternalUrl()` (`src/utils/sanitize.js`), which rejects `javascript:`, `data:`, and non-HTTP(S) schemes. Both `https:` and `http:` are allowed so university links without TLS still open.
 
-## 4. Discord Webhooks and Google Apps Script
+## 4. Retired Outbound Notification Integrations
 
-- Discord Webhook URLs are never stored in `VITE_*` build-time variables. Each user saves their own URL in Settings or the notification popover, stored per account and synced privately to their Google Drive `appDataFolder` unless the user disables `syncWebhookToDrive` to keep the webhook secret strictly on the current device.
-- `DiscordService.validateWebhookUrl` accepts only `https:` URLs targeting official Discord webhook hosts and valid `/api/webhooks/{id}/{token}` paths. The UI masks tokens via `DiscordService.maskWebhookUrl`, and `DiscordService.scrubSecrets` strips any webhook token from error strings and telemetry before logging or persisting.
-- **24/7 Google Apps Script Secret Isolation**: By default, the generated `Code.gs` template in Settings does **not** embed the user's Discord Webhook URL in source code (`embedWebhookInScript: false`). Instead, it reads `DISCORD_WEBHOOK_URL` from Google Apps Script `PropertiesService.getScriptProperties()`. If a user explicitly enables the opt-in embed toggle for one-step pasting, they should treat the copied script as a secret and never share it publicly.
-- **Synced Timetable & Exam Metadata**: Background Apps Script schedule and exam alerts read Classroom Hub events from the user's own Google Calendar (`extendedProperties.private` with `chSource=classroom-hub`) using existing `calendar.events` permissions, avoiding custom external databases or storing student portal credentials/tokens.
+The web application no longer requests the Gmail send OAuth scope or runs automatic Gmail/Discord notification evaluation during Classroom sync. The in-app bell retains notification history and Google Calendar controls.
+
+Previously installed Google Apps Script projects run independently of this website. Users who installed one must remove its time-driven trigger in [Google Apps Script](https://script.google.com/) or disable/delete the project themselves; deploying this web change cannot stop an existing script.
+
 
 ## 5. Content Security Policy and Security Headers
 
