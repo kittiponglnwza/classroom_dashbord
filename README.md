@@ -20,7 +20,7 @@ CH Classroom Hub is a dark-mode student dashboard built to keep Google Classroom
 - **Frontend**: React 19, Vite 8, React Router 7
 - **Styling and Icons**: Tailwind CSS v4, Lucide React
 - **Testing and Tooling**: Vitest, Testing Library, TypeScript (`tsc --noEmit`), ESLint, Husky, Commitlint
-- **APIs**: Google Identity Services, Google Classroom, Google Drive AppData, Google Calendar, Gmail, Discord Webhooks
+- **APIs**: Google Identity Services, Google Classroom, Google Drive AppData, Google Calendar
 
 ## Documentation
 
