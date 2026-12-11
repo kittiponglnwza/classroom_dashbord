@@ -24,7 +24,6 @@ import { useClassroom } from '../contexts/ClassroomContext';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { syncManager } from '../services/SyncManager';
 import { examRepository } from '../repositories/examRepository';
-import { getAssignments, getSchedule, getResources } from '../utils/storage';
 import { decodeKmutnbStudentId } from '../utils/kmutnbStudentId';
 import { resolveAccountContext } from '../utils/accountMode';
 import { computeAcademicSummary } from '../utils/academicUtils';
@@ -191,9 +190,6 @@ export default function Settings() {
     const summary = computeAcademicSummary(semesters, classroom?.academicData?.enrolledCourses || []);
     return summary?.gpax > 0 ? summary.gpax : null;
   }, [accountCtx.features.academicGpa, classroom?.academicData]);
-  const currentAssignments = classroom?.assignments || getAssignments(activeUserEmail);
-  const currentSchedule = classroom?.schedule || getSchedule(activeUserEmail);
-  const currentResources = classroom?.resources || getResources(activeUserEmail);
 
 
 
