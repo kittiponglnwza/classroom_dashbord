@@ -67,12 +67,12 @@ describe('Student Onboarding & Quick Guide', () => {
     expect(modal).toBeInTheDocument();
     expect(screen.getByText(/1\. Track Assignments & Courses/i)).toBeInTheDocument();
 
+    expect(within(modal).queryByRole('button', { name: /Notifications/i })).toBeNull();
+    expect(screen.getByText(/Manage Google Calendar Reminders/i)).toBeInTheDocument();
+
     fireEvent.click(within(modal).getByRole('button', { name: /Reg & Exams/i }));
     const zipLink = within(modal).getByRole('link', { name: /Download Extension \(\.zip\)/i });
     expect(zipLink).toHaveAttribute('href', '/classrooms-reg-extension.zip');
-
-    fireEvent.click(within(modal).getByRole('button', { name: /Notifications/i }));
-    expect(screen.getByText(/Discord Channel Webhook Alerts/i)).toBeInTheDocument();
 
     fireEvent.click(within(modal).getByRole('button', { name: /App & Privacy/i }));
     expect(screen.getByText(/Privacy, Cloud Sync & Shared Computers/i)).toBeInTheDocument();

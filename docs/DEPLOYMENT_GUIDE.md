@@ -8,7 +8,6 @@ This guide covers Google Cloud OAuth setup and deploying CH Classroom Hub to Ver
 2. Go to **APIs & Services > Library** and enable:
    - Google Classroom API
    - Google Drive API
-   - Gmail API (needed for in-app email reminders)
    - Google Calendar API (needed for calendar sync)
 3. Go to **APIs & Services > OAuth consent screen**:
    - Choose **External** (or Internal if deploying only for a single Workspace domain).
@@ -20,7 +19,6 @@ This guide covers Google Cloud OAuth setup and deploying CH Classroom Hub to Ver
      - `https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly`
      - `https://www.googleapis.com/auth/classroom.topics.readonly`
      - `https://www.googleapis.com/auth/drive.appdata`
-     - `https://www.googleapis.com/auth/gmail.send`
      - `https://www.googleapis.com/auth/calendar.events`
      - `openid`, `email`, and `profile`
    - While the consent screen is in **Testing** mode, add every tester's email under **Test users**; otherwise sign-in will be blocked for other users.
@@ -37,7 +35,7 @@ Only the public Google OAuth Client ID is needed at build time:
 VITE_GOOGLE_CLIENT_ID=your-client-id-here.apps.googleusercontent.com
 ```
 
-Do not put private credentials or personal Discord Webhook URLs into `VITE_*` environment variables, as `VITE_*` values are embedded into the public client bundle.
+Do not put private credentials into `VITE_*` environment variables, as `VITE_*` values are embedded into the public client bundle.
 
 ## 3. Deploying to Vercel
 
@@ -68,6 +66,6 @@ vercel --prod
 - Make sure `VITE_GOOGLE_CLIENT_ID` is available to Serverless Runtime in Vercel **Project Settings > Environment Variables** (or set `GOOGLE_CLIENT_ID`) so `/api/exam-room` binds token checks strictly to your OAuth Client ID.
 - Optional distributed rate limiting: add `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in Vercel Environment Variables to enforce rate limits across all serverless instances (without them, `api/exam-room.js` uses an in-memory per-instance fallback).
 
-## 5. Optional 24/7 Google Apps Script
+## 5. Existing Google Apps Script Installations
 
-In-app Gmail and Discord notifications only run while the web app is open and syncing. If users want hourly alerts while the browser is closed, they can copy the generated Google Apps Script from **Settings**, paste it into [script.google.com](https://script.google.com), enable the **Google Classroom API** service, and add an hourly trigger for `sendClassroomDigest`.
+The web app no longer sends Gmail or Discord notifications. This does not disable Google Apps Script projects that users previously installed: those run independently in the user's Google account. Remove the project's time-driven trigger in [Google Apps Script](https://script.google.com/) (or disable/delete the project) to stop any existing scheduled messages.

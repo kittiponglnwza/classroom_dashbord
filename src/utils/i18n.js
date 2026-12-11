@@ -148,7 +148,7 @@ export const translations = {
     
     // Settings Page
     settingsTitle: 'Hub Profile & Settings',
-    settingsDesc: 'Student identity, Google Calendar sync, Discord alerts, and 24/7 cloud automation',
+    settingsDesc: 'Student identity and Google Calendar sync',
     profileSuccess: 'Profile settings saved',
     profileSettingsHeader: 'Student Profile Settings',
     avatarUrlLabel: 'Avatar Image URL',

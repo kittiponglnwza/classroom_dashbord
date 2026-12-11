@@ -2,7 +2,7 @@ import { useState, useRef, useContext } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import {
   X, HelpCircle, BookOpen, CalendarDays, GraduationCap,
-  Bell, Puzzle, Download, ShieldCheck, ArrowRight, PlayCircle
+  Puzzle, Download, ShieldCheck, ArrowRight, PlayCircle
 } from 'lucide-react';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 import { AuthContext } from '../contexts/AuthContext';
@@ -27,7 +27,7 @@ function SafeGuideLink({ to, onNavigate, className, children }) {
 
 /**
  * Interactive non-technical Quick Guide modal helping new students discover
- * KMUTNB Reg import, extension download, Gmail/Discord notifications, and PWA install.
+ * KMUTNB Reg import, extension download, schedule management, and PWA install.
  */
 export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = '' }) {
   const [activeTab, setActiveTab] = useState('start');
@@ -47,7 +47,6 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = 
     isKmutnb
       ? { id: 'reg', icon: GraduationCap, labelTh: 'ดึงตาราง & เกรด', labelEn: 'Reg & Exams' }
       : { id: 'reg', icon: CalendarDays, labelTh: 'ตารางเรียน & สอบ', labelEn: 'Schedule & Exams' },
-    { id: 'alerts', icon: Bell, labelTh: 'แจ้งเตือน Gmail/Discord', labelEn: 'Notifications' },
     { id: 'app', icon: Download, labelTh: 'ติดตั้งแอป & ความปลอดภัย', labelEn: 'App & Privacy' },
   ];
 
@@ -95,7 +94,7 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = 
 
         {/* Navigation Tabs */}
         <div className="px-5 pt-4 shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-4 bg-[var(--app-bg)] border border-[var(--border)] p-1 rounded-lg gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 bg-[var(--app-bg)] border border-[var(--border)] p-1 rounded-lg gap-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -167,23 +166,14 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = 
               </div>
 
               <div className={cardClass}>
-                <h3 className="text-xs font-medium text-[var(--text-heading)] flex items-center gap-2">
-                  <Bell size={14} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-                  <span>{isTh ? '3. ตั้งแจ้งเตือนกันลืมส่งงาน' : '3. Turn On Deadline Reminders'}</span>
+                <h3 className="text-xs font-medium text-[var(--text-heading)]">
+                  {isTh ? '3. ตั้งการแจ้งเตือนใน Google Calendar' : '3. Manage Google Calendar Reminders'}
                 </h3>
                 <p className="text-[var(--text-secondary)] leading-relaxed">
                   {isTh
-                    ? 'เลือกแจ้งเตือนเข้า Gmail (กดรูปกระดิ่งมุมขวาบน) หรือส่งเข้าห้องแชท Discord (ตั้งค่าใน Settings) เพื่อเตือนก่อนถึงกำหนดส่ง 3 วัน, 1 วัน และวันส่งจริง'
-                    : 'Enable Gmail alerts from the top-right bell icon, or connect a Discord Webhook in Settings for due-date and new-post alerts.'}
+                    ? 'กิจกรรมที่ซิงก์ไปยัง Google Calendar จะใช้การแจ้งเตือนตามการตั้งค่าในบัญชี Google Calendar ของคุณ'
+                    : 'Events synced to Google Calendar use the reminder settings configured in your Google Calendar account.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('alerts')}
-                  className={`${navBtnClass} cursor-pointer`}
-                >
-                  <span>{isTh ? 'ดูวิธีตั้งค่าแจ้งเตือน' : 'How to enable alerts'}</span>
-                  <ArrowRight size={12} strokeWidth={1.5} />
-                </button>
               </div>
             </>
           )}
@@ -278,51 +268,11 @@ export default function QuickGuideModal({ isOpen, onClose, lang = 'th', email = 
                 </h3>
                 <p className="text-[var(--text-secondary)] leading-relaxed">
                   {isTh
-                    ? 'เปิดหน้า "ตารางสอบ" เพื่อเพิ่มวัน เวลา และห้องสอบ ระบบจะช่วยนับถอยหลังบนหน้าแรก ส่งแจ้งเตือนทาง Discord และซิงก์ลง Google Calendar ให้ครบถ้วน'
-                    : 'Open Exam Schedule to record Midterm & Final exam dates and rooms. They appear in your Home countdown, Discord alerts, and Google Calendar.'}
+                    ? 'เปิดหน้า "ตารางสอบ" เพื่อเพิ่มวัน เวลา และห้องสอบ ระบบจะช่วยนับถอยหลังบนหน้าแรกและซิงก์ข้อมูลลง Google Calendar'
+                    : 'Open Exam Schedule to record Midterm & Final exam dates and rooms. They appear in your Home countdown and sync to Google Calendar.'}
                 </p>
                 <SafeGuideLink to="/exam-room" onNavigate={onClose} className={navBtnClass}>
                   <span>{isTh ? 'เปิดหน้าตารางสอบ' : 'Open Exam Schedule'}</span>
-                  <ArrowRight size={12} strokeWidth={1.5} />
-                </SafeGuideLink>
-              </div>
-            </>
-          )}
-
-          {activeTab === 'alerts' && (
-            <>
-              <div className={cardClass}>
-                <h3 className="text-xs font-medium text-[var(--text-heading)]">
-                  {isTh ? '1. แจ้งเตือนทาง Gmail (เปิดใช้ได้เลยในแอป)' : '1. Gmail Alerts (One-Click Inside App)'}
-                </h3>
-                <ol className="list-decimal list-inside space-y-1.5 text-[var(--text-secondary)] leading-relaxed">
-                  <li>{isTh ? 'กดไอคอนรูปกระดิ่งที่แถบด้านบน → เลือกแท็บ "ตั้งค่าแจ้งเตือน"' : 'Click the Bell icon in the top bar → switch to "Settings".'}</li>
-                  <li>{isTh ? 'เปิดสวิตช์เมลและเลือกช่วงเวลาที่ต้องการ (ส่งสูงสุด 10 ฉบับ/วันเมื่อเปิดเว็บหรือซิงก์)' : 'Turn on the Gmail toggle and pick reminder triggers (runs on open/sync, up to 10 emails/day).'}</li>
-                </ol>
-              </div>
-
-              <div className={cardClass}>
-                <h3 className="text-xs font-medium text-[var(--text-heading)]">
-                  {isTh ? '2. แจ้งเตือนเข้า Discord Webhook' : '2. Discord Channel Webhook Alerts'}
-                </h3>
-                <ol className="list-decimal list-inside space-y-1.5 text-[var(--text-secondary)] leading-relaxed">
-                  <li>{isTh ? 'เปิด Discord → เข้าห้องที่ต้องการ → กดฟันเฟือง Edit Channel → Integrations → Webhooks' : 'Open Discord → Channel Settings (gear icon) → Integrations → Webhooks.'}</li>
-                  <li>{isTh ? 'กด New Webhook แล้วกดปุ่ม Copy Webhook URL' : 'Click New Webhook, then click Copy Webhook URL.'}</li>
-                  <li>{isTh ? 'กลับมาหน้า "โปรไฟล์ & ตั้งค่า" → วางลิงก์ในช่อง Discord Webhook → เปิดสวิตช์และกดทดสอบได้ทันที' : 'Paste the URL inside Settings → Discord Notifications, enable the toggle, and test.'}</li>
-                </ol>
-              </div>
-
-              <div className={cardClass}>
-                <h3 className="text-xs font-medium text-[var(--text-heading)]">
-                  {isTh ? '3. เปิดแจ้งเตือน 24 ชม. แม้ปิดหน้าเว็บ (Google Apps Script)' : '3. Optional 24/7 Cloud Script (Even When Browser Closed)'}
-                </h3>
-                <ol className="list-decimal list-inside space-y-1.5 text-[var(--text-secondary)] leading-relaxed">
-                  <li>{isTh ? 'ในหน้า Settings กล่อง Discord กดปุ่ม "คัดลอกโค้ด" แล้วเปิด script.google.com' : 'In Settings (Discord card), click "Copy Script" and open script.google.com.'}</li>
-                  <li>{isTh ? 'สร้างโปรเจกต์ใหม่ วางโค้ดทับทั้งหมด แล้วกดเซฟ' : 'Create a New Project, paste the script replacing the default code, and save.'}</li>
-                  <li>{isTh ? 'แถบซ้ายกด Services (+) เลือกเพิ่ม Google Classroom API → กด Triggers (รูปนาฬิกา) ตั้งให้รัน sendClassroomDigest ทุก 1 ชั่วโมง' : 'In the left sidebar: click Services (+) to add Google Classroom API, then Triggers (clock icon) to run sendClassroomDigest hourly.'}</li>
-                </ol>
-                <SafeGuideLink to="/settings" onNavigate={onClose} className={navBtnClass}>
-                  <span>{isTh ? 'ไปหน้าโปรไฟล์ & ตั้งค่า' : 'Open Profile & Settings'}</span>
                   <ArrowRight size={12} strokeWidth={1.5} />
                 </SafeGuideLink>
               </div>

@@ -12,7 +12,7 @@ CH Classroom Hub is a dark-mode student dashboard built to keep Google Classroom
 - **Schedule and Google Calendar Sync**: Displays daily and weekly timetables, checks for time conflicts, pauses recurring class events during exam weeks, and keeps Google Calendar events synced without creating duplicates.
 - **Exam Room**: Checks official KMUTNB exam seating through `/api/exam-room` (with a visible warning that the university endpoint currently uses unencrypted HTTP), and supports importing exam dates from KMUTNB Reg or adding exams manually.
 - **Academic and GPA Tools**: Imports grade reports and timetables from KMUTNB Reg, plots term GPA and cumulative GPAX trends, checks graduation credit progress, includes a What-If GPA simulator and target GPAX calculator, and lets you blur grades on screen.
-- **Notifications**: Sends due-date reminders, new-post digests, and Sunday weekly summaries through Gmail or a Discord Webhook, plus a copyable Google Apps Script for 24/7 Discord alerts.
+- **Notifications**: Keeps an in-app notification history and syncs class, exam, and assignment events with Google Calendar. The web app no longer sends Gmail or Discord notifications.
 - **Cross-Device Sync and Companion Extension**: Syncs settings, hidden courses, notes, schedules, and custom tasks through your private Google Drive `appDataFolder`, and pairs with a Chrome/Edge extension in `extension/` for automatic Reg imports without storing passwords.
 
 ## Tech Stack
@@ -20,7 +20,7 @@ CH Classroom Hub is a dark-mode student dashboard built to keep Google Classroom
 - **Frontend**: React 19, Vite 8, React Router 7
 - **Styling and Icons**: Tailwind CSS v4, Lucide React
 - **Testing and Tooling**: Vitest, Testing Library, TypeScript (`tsc --noEmit`), ESLint, Husky, Commitlint
-- **APIs**: Google Identity Services, Google Classroom, Google Drive AppData, Google Calendar, Gmail, Discord Webhooks
+- **APIs**: Google Identity Services, Google Classroom, Google Drive AppData, Google Calendar
 
 ## Documentation
 

@@ -1,12 +1,10 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { useInRouterContext, useNavigate, useLocation } from 'react-router-dom';
-import { Bell, RefreshCw, ArrowUpRight, Calendar, Mail } from 'lucide-react';
+import { Bell, RefreshCw, ArrowUpRight, Calendar } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useClassroom } from '../contexts/ClassroomContext';
-import { triggerManualDigest, triggerTestEmail } from '../utils/notifications';
-import { syncManager } from '../services/SyncManager';
 import { calendarSyncManager } from '../services/CalendarSyncManager';
 import { useDialogFocusTrap } from '../hooks/useDialogFocusTrap';
 
@@ -20,7 +18,7 @@ function resolveNotificationTarget(log, assignments = []) {
     const matched = assignments.find(a => a.title === titleMatch[1]);
     if (matched) return `/assignments/${matched.id}`;
   }
-  if (log.type === 'settings_change' || log.type === 'test_email' || log.type === 'test_discord') {
+  if (log.type === 'settings_change') {
     return '/settings';
   }
   if (log.type && (log.type.includes('due') || log.type.includes('overdue') || log.type.includes('digest') || log.type.includes('posts'))) {
@@ -55,8 +53,8 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
   const cachedMode = Boolean(!isLoggedIn && (isCachedSession || rememberedAccount?.email));
   const hasWorkspaceSession = Boolean(isLoggedIn || cachedMode);
   const {
-    lang, emailAlerts, handleToggleAlerts, alertSettings, handleToggleSetting, handleUpdateSetting,
-    sundayTime, handleTimeChange, historyLogs, unreadCount = 0, dailyLimit, refreshNotificationData,
+    lang, alertSettings, handleToggleSetting, handleUpdateSetting,
+    historyLogs, unreadCount = 0,
     handleMarkNotificationRead, handleMarkAllNotificationsRead
   } = useSettings();
   const classroom = useClassroom();
@@ -64,9 +62,6 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
   const inRouter = useInRouterContext();
 
   const [activeTab, setActiveTab] = useState('history');
-  const [digestSending, setDigestSending] = useState(false);
-  const [testSending, setTestSending] = useState(false);
-  const deliveryTimeId = useId();
   const reminderValueId = useId();
   const [calendarSyncState, setCalendarSyncState] = useState(calendarSyncManager.state);
   const [reminderDraft, setReminderDraft] = useState(null);
@@ -113,64 +108,6 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
 
   const [uiFeedback, setUiFeedback] = useState({ text: '', type: '' });
 
-  const handleSendDigestNow = async () => {
-    setUiFeedback({ text: '', type: '' });
-    if (!accessToken) {
-      setUiFeedback({
-        text: lang === 'en' ? 'Please connect to Google Classroom before performing this action.' : 'กรุณาเชื่อมต่อ Google Classroom ก่อนทำรายการนี้',
-        type: 'error'
-      });
-      return;
-    }
-    setDigestSending(true);
-    try {
-      await triggerManualDigest(accessToken, profile.email, assignments);
-      refreshNotificationData();
-      syncManager.queueSync(accessToken, profile.email);
-      setUiFeedback({
-        text: lang === 'en' ? 'Digest sent successfully!' : 'ส่งสรุปผลงานไปที่ Gmail เรียบร้อยแล้ว!',
-        type: 'success'
-      });
-    } catch (e) {
-      console.error(e);
-      setUiFeedback({
-        text: (lang === 'en' ? 'Failed: ' : 'เกิดข้อผิดพลาด: ') + e.message,
-        type: 'error'
-      });
-    } finally {
-      setDigestSending(false);
-    }
-  };
-
-  const handleSendTestEmail = async () => {
-    setUiFeedback({ text: '', type: '' });
-    if (!accessToken) {
-      setUiFeedback({
-        text: lang === 'en' ? 'Please connect to Google Classroom before performing this action.' : 'กรุณาเชื่อมต่อ Google Classroom ก่อนทำรายการนี้',
-        type: 'error'
-      });
-      return;
-    }
-    setTestSending(true);
-    try {
-      await triggerTestEmail(accessToken, profile.email);
-      refreshNotificationData();
-      syncManager.queueSync(accessToken, profile.email);
-      setUiFeedback({
-        text: lang === 'en' ? 'Test email sent to your Gmail!' : 'ส่งอีเมลทดสอบไปที่ Gmail เรียบร้อยแล้ว!',
-        type: 'success'
-      });
-    } catch (e) {
-      console.error(e);
-      setUiFeedback({
-        text: (lang === 'en' ? 'Failed: ' : 'เกิดข้อผิดพลาด: ') + e.message,
-        type: 'error'
-      });
-    } finally {
-      setTestSending(false);
-    }
-  };
-
   const handleSyncCalendarNow = async () => {
     setUiFeedback({ text: '', type: '' });
     if (!accessToken || !profile?.email) {
@@ -214,27 +151,9 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
         <h3 id="notification-popover-title" className="font-medium text-xs text-[var(--text-heading)] flex items-center gap-2">
           <Bell size={14} strokeWidth={1.5} className="text-[var(--primary-bright)]" />
-          {lang === 'en' ? 'Google Calendar & Gmail Alerts' : 'การแจ้งเตือน Google Calendar และ Gmail'}
+          {lang === 'en' ? 'Notifications' : 'การแจ้งเตือน'}
         </h3>
 
-        {hasWorkspaceSession && (
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-[var(--text-secondary)] font-medium">
-              {lang === 'en' ? 'Gmail:' : 'เมล:'}{' '}
-              {emailAlerts ? (lang === 'en' ? 'On' : 'เปิด') : (lang === 'en' ? 'Off' : 'ปิด')}
-            </span>
-            <label className="relative inline-flex items-center cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={emailAlerts}
-                onChange={(e) => handleToggleAlerts(e.target.checked)}
-                aria-label={lang === 'en' ? 'Toggle Gmail Alerts' : 'เปิดปิดแจ้งเตือน Gmail'}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-[var(--border-strong)] peer-focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[var(--text-heading)] after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:bg-[var(--primary)]"></div>
-            </label>
-          </div>
-        )}
       </div>
 
       {hasWorkspaceSession ? (
@@ -243,8 +162,8 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
             <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-200 text-[11px] flex items-center justify-between gap-2">
               <span>
                 {lang === 'en'
-                  ? 'Offline cache active — reconnect Google for Gmail & Calendar actions.'
-                  : 'โหมดแคชออฟไลน์ — เชื่อมต่อ Google เพื่อส่งเมลหรือซิงก์ปฏิทิน'}
+                  ? 'Offline cache active — reconnect Google to manage Calendar reminders.'
+                  : 'โหมดแคชออฟไลน์ — เชื่อมต่อ Google เพื่อจัดการการแจ้งเตือนใน Calendar'}
               </span>
               <button
                 type="button"
@@ -283,7 +202,7 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
                 activeTab === 'history' ? 'bg-[var(--surface-elevated)] text-[var(--text-heading)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {lang === 'en' ? 'Logs' : 'ประวัติส่งเมล'}
+              {lang === 'en' ? 'History' : 'ประวัติแจ้งเตือน'}
             </button>
             <button
               type="button"
@@ -292,21 +211,12 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
                 activeTab === 'settings' ? 'bg-[var(--surface-elevated)] text-[var(--text-heading)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {lang === 'en' ? 'Settings' : 'ตั้งค่าแจ้งเตือน'}
+              {lang === 'en' ? 'Calendar' : 'Google Calendar'}
             </button>
           </div>
 
           {activeTab === 'history' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-[var(--app-bg)] border border-[var(--border)] text-xs">
-                <span className="text-[var(--text-secondary)] font-medium">{t('quotaLabel', lang)}</span>
-                <span className="text-[var(--text-primary)] font-medium font-mono tabular-nums">{t('quotaDesc', lang, { count: dailyLimit.count })}</span>
-              </div>
-              {!emailAlerts && (
-                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[11px]">
-                  {t('gmailDisabledMsg', lang)}
-                </div>
-              )}
               {historyLogs.length > 0 && (
                 <div className="flex items-center justify-between text-xs px-1">
                   <span className="text-[var(--text-secondary)] font-medium tabular-nums" data-testid="notification-unread-counter">
@@ -355,15 +265,6 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">{formattedLogDate}</span>
-                              {(log.channel === 'discord' || String(log.type || '').includes('discord')) && (
-                                <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
-                                  log.status === 'failed' || log.status === 'ambiguous'
-                                    ? 'border-rose-500/30 text-rose-300 bg-rose-500/10'
-                                    : 'border-[var(--border)] text-[var(--text-muted)] bg-[var(--surface)]'
-                                }`}>
-                                  {log.status === 'failed' ? 'Discord error' : log.status === 'ambiguous' ? 'Discord timeout' : 'Discord'}
-                                </span>
-                              )}
                             </div>
                             {inRouter && targetPath && (
                               <RouterOpenAction
@@ -401,107 +302,9 @@ export default function NotificationPopover({ isNotificationsOpen, setIsNotifica
             <div className="flex flex-col gap-4 max-h-[65vh] overflow-y-auto pr-1">
               <p className="order-0 rounded-lg border border-[var(--primary)]/25 bg-[var(--primary)]/5 px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {lang === 'en'
-                  ? 'Google Calendar is the primary reminder channel. Its event alerts follow your Google Calendar account across devices.'
-                  : 'ใช้ Google Calendar เป็นช่องทางแจ้งเตือนหลัก การแจ้งเตือนของกิจกรรมจะซิงก์ผ่านบัญชี Google ไปยังอุปกรณ์ต่าง ๆ'}
+                  ? 'Calendar reminders are managed by your Google Calendar account and follow it across devices.'
+                  : 'การแจ้งเตือนกิจกรรมจัดการผ่านบัญชี Google Calendar และซิงก์ไปยังอุปกรณ์ต่าง ๆ'}
               </p>
-              {/* Gmail Triggers Section */}
-              {emailAlerts ? (
-                <div className="order-2 space-y-3.5 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3">
-                  <span className="block text-xs font-medium text-[var(--text-heading)]">{t('triggersHeader', lang)}</span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
-                    {['due3Days', 'due1Day', 'dueToday', 'overdue1Day', 'newPosts'].map((field) => (
-                      <label
-                        key={field}
-                        className={`flex items-start gap-2 cursor-pointer ${field === 'newPosts' ? 'col-span-1 sm:col-span-2' : ''}`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(alertSettings[field])}
-                          onChange={() => handleToggleSetting(field)}
-                          className="w-3.5 h-3.5 rounded accent-[var(--primary)] cursor-pointer mt-0.5 shrink-0"
-                        />
-                        <div className="space-y-0.5">
-                          <span className="font-medium text-[var(--text-primary)]">{t(`${field}Label`, lang)}</span>
-                          <p className="text-[11px] text-[var(--text-muted)] leading-tight">{t(`${field}Desc`, lang)}</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-
-                  <div className="border-t border-[var(--border)] pt-3 space-y-2.5 text-left">
-                    <label className="flex items-start gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(alertSettings.sundayDigest)}
-                        onChange={() => handleToggleSetting('sundayDigest')}
-                        className="w-3.5 h-3.5 rounded accent-[var(--primary)] cursor-pointer mt-0.5 shrink-0"
-                      />
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-[var(--text-primary)]">{t('sundayDigestLabel', lang)}</span>
-                        <p className="text-[11px] text-[var(--text-muted)] leading-tight">{t('sundayDigestDesc', lang)}</p>
-                      </div>
-                    </label>
-
-                    {alertSettings.sundayDigest && (
-                      <div className="flex items-center gap-2 pl-5">
-                        <label htmlFor={deliveryTimeId} className="text-[11px] text-[var(--text-secondary)] font-medium">{t('deliveryTimeLabel', lang)}</label>
-                        <input
-                          id={deliveryTimeId}
-                          type="time"
-                          value={sundayTime}
-                          onChange={(e) => handleTimeChange(e.target.value)}
-                          className="bg-[var(--app-bg)] border border-[var(--border)] rounded-lg px-2 py-1 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-                        />
-                      </div>
-                    )}
-
-                    <label className="flex items-start gap-2 cursor-pointer border-t border-[var(--border)] pt-2.5">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(alertSettings.includeExams)}
-                        onChange={() => handleToggleSetting('includeExams')}
-                        className="w-3.5 h-3.5 rounded accent-[var(--primary)] cursor-pointer mt-0.5 shrink-0"
-                      />
-                      <div className="space-y-0.5">
-                        <span className="font-medium text-[var(--text-primary)]">{t('includeExamsLabel', lang)}</span>
-                        <p className="text-[11px] text-[var(--text-muted)] leading-tight">{t('includeExamsDesc', lang)}</p>
-                      </div>
-                    </label>
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--border)] flex flex-col sm:flex-row gap-2">
-                    <button
-                      type="button"
-                      disabled={digestSending || testSending}
-                      onClick={handleSendDigestNow}
-                      className="flex-1 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-medium px-3 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
-                    >
-                      {digestSending ? (
-                        <>
-                          <RefreshCw size={12} strokeWidth={1.5} className="animate-spin" />
-                          <span>{t('sendingDigestBtn', lang)}</span>
-                        </>
-                      ) : (
-                        <span>{t('sendDigestBtn', lang)}</span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={testSending || digestSending}
-                      onClick={handleSendTestEmail}
-                      className="bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-medium px-3 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 shrink-0"
-                    >
-                      {testSending ? <RefreshCw size={12} strokeWidth={1.5} className="animate-spin text-[var(--primary-bright)]" /> : <Mail size={12} strokeWidth={1.5} className="text-[var(--primary-bright)]" />}
-                      <span>{testSending ? t('sendingTestEmailBtn', lang) : t('sendTestEmailBtn', lang)}</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="order-2 text-center p-4 bg-[var(--app-bg)] rounded-lg border border-[var(--border)] text-[var(--text-secondary)] text-xs">
-                  {t('gmailDisabledMsg', lang)}
-                </div>
-              )}
-
               {/* Independent Google Calendar Event Alerts Section */}
               <div className="order-1 space-y-3 bg-[var(--app-bg)]/70 border border-[var(--border)] rounded-lg p-3 text-left">
                 <div className="flex items-center justify-between">
