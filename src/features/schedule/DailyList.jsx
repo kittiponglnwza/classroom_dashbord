@@ -17,13 +17,14 @@ export default function DailyList({
     const dayExams = [];
     const dayRegular = [];
     const dayAssigns = [];
+    const dayGoogleCalendar = [];
     const targetDate = weekDates[selectedDay]?.dateStr;
 
     schedule.forEach((e) => {
       if (e.day !== selectedDay) return;
       if (!targetDate || !isScheduleEntryActiveOnDate(e, targetDate)) return;
       if (e.isGoogleCalendar) {
-        dayRegular.push(e);
+        dayGoogleCalendar.push(e);
       } else if (e.isExam) {
         dayExams.push(e);
       } else if (e.isAssignment) {
@@ -34,7 +35,7 @@ export default function DailyList({
     });
 
     const filteredRegular = filterOutExamConflicts(dayRegular, dayExams);
-    return [...filteredRegular, ...dayExams, ...dayAssigns]
+    return [...filteredRegular, ...dayExams, ...dayAssigns, ...dayGoogleCalendar]
       .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
   }, [schedule, selectedDay, weekDates]);
 
