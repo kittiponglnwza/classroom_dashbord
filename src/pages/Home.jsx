@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { usePersistentView } from '../hooks/usePersistentView';
 import { Link } from 'react-router-dom';
 import TaskStats from '../components/TaskStats';
 import AssignmentCard from '../components/AssignmentCard';
@@ -64,8 +65,8 @@ export default function Home() {
   const [showWelcome, setShowWelcome] = useState(() => {
     return localStorage.getItem('hide_welcome_banner') !== 'true';
   });
-  const [assignmentView, setAssignmentView] = useState('grid');
-  const [announcementView, setAnnouncementView] = useState('grid');
+  const [assignmentView, setAssignmentView] = usePersistentView('classroom_hub_home_assignment_view');
+  const [announcementView, setAnnouncementView] = usePersistentView('classroom_hub_home_announcement_view');
 
   const handleDismissWelcome = () => {
     setShowWelcome(false);
