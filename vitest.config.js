@@ -29,7 +29,12 @@ export default defineConfig({
         'src/services/notifications/DiscordDispatcher.js',
         'src/services/notifications/DiscordMessageBuilder.js',
         'src/services/notifications/NotificationLedger.js',
-        'src/utils/notifications.js'
+        'src/utils/notifications.js',
+        // Pure WebGL / React Three Fiber canvas scene files cannot execute WebGL frames in jsdom
+        'src/components/cinematic/GauntletScene.jsx',
+        'src/components/cinematic/GoldenGauntlet.jsx',
+        'src/components/cinematic/CameraController.jsx',
+        'src/components/cinematic/EnergyEffects.jsx'
       ],
       thresholds: {
         lines: 68,

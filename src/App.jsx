@@ -7,6 +7,8 @@ import { t } from './utils/i18n';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime } from './config/version';
 import { isKmutnbEmail } from './utils/accountMode';
 import { getActiveEmail } from './utils/storage';
+import { getCinematicIntroEnabled } from './utils/cinematicPrefs';
+import { primeSnapAudio } from './utils/snapAudio';
 
 // Lazy loaded pages
 const Home = lazy(() => import('./pages/Home'));
@@ -18,12 +20,13 @@ const Settings = lazy(() => import('./pages/Settings'));
 const ExamRoom = lazy(() => import('./pages/ExamRoom'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Academic = lazy(() => import('./pages/Academic'));
+const CinematicIntro = lazy(() => import('./components/cinematic/CinematicIntro'));
 
 // Import Providers
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { ToastProvider } from './contexts/ToastContext';
-import { ClassroomProvider } from './contexts/ClassroomContext';
+import { ClassroomProvider, useClassroom } from './contexts/ClassroomContext';
 import { ClassroomUIProvider } from './contexts/ClassroomUIContext';
 import CookieConsentBanner from './components/CookieConsentBanner';
 
@@ -82,13 +85,36 @@ function AcademicKmutnbOnlyView({ lang }) {
 function AppContent() {
   const {
     isLoggedIn, login, initClient, rememberedAccount, profile,
-    rememberMe = true, handleRememberMeChange, authError, isAuthReady = true, isLoggingIn = false
+    rememberMe = true, handleRememberMeChange, authError, isAuthReady = true, isLoggingIn = false,
+    interactiveLoginCount = 0
   } = useAuth();
+  const { syncedForLoginCount = 0 } = useClassroom() || {};
   const { lang, toggleLang } = useSettings();
   const [failedLoginAvatar, setFailedLoginAvatar] = useState(null);
+  const [dismissedLoginCount, setDismissedLoginCount] = useState(0);
+  const [previewActive, setPreviewActive] = useState(false);
+  const [previewSyncReady, setPreviewSyncReady] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
+  }, []);
+
+  // Allow Settings page (or dev tools) to trigger a preview of the 3D Crimson Gold Snap
+  useEffect(() => {
+    let previewTimer = null;
+    const handlePreview = () => {
+      if (previewTimer) clearTimeout(previewTimer);
+      setPreviewActive(true);
+      setPreviewSyncReady(false);
+      previewTimer = setTimeout(() => {
+        setPreviewSyncReady(true);
+      }, 2250);
+    };
+    window.addEventListener('classroom_hub_preview_snap', handlePreview);
+    return () => {
+      if (previewTimer) clearTimeout(previewTimer);
+      window.removeEventListener('classroom_hub_preview_snap', handlePreview);
+    };
   }, []);
 
   // Initialize Google Auth Client once on mount
@@ -96,6 +122,30 @@ function AppContent() {
     const cleanup = initClient('en', () => {});
     return cleanup;
   }, [initClient]);
+
+  const handleLoginWithAudio = (options) => {
+    primeSnapAudio();
+    login(options);
+  };
+
+  const showLoginCinematic =
+    isLoggedIn &&
+    interactiveLoginCount > dismissedLoginCount &&
+    getCinematicIntroEnabled();
+  const showCinematic = previewActive || showLoginCinematic;
+  const isCinematicSyncReady = previewActive
+    ? previewSyncReady
+    : syncedForLoginCount >= interactiveLoginCount;
+
+  const handleCinematicComplete = () => {
+    if (previewActive) {
+      setPreviewActive(false);
+      setPreviewSyncReady(false);
+    }
+    if (interactiveLoginCount > dismissedLoginCount) {
+      setDismissedLoginCount(interactiveLoginCount);
+    }
+  };
 
   if (!isLoggedIn) {
     const accountEmail = rememberedAccount?.email || '';
@@ -147,7 +197,7 @@ function AppContent() {
             {accountEmail && (
               <button
                 type="button"
-                onClick={() => login()}
+                onClick={() => handleLoginWithAudio()}
                 title={accountEmail}
                 className="w-full group flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--app-bg)] hover:bg-[var(--surface-elevated)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               >
@@ -191,7 +241,7 @@ function AppContent() {
 
             <button
               type="button"
-              onClick={() => login()}
+              onClick={() => handleLoginWithAudio()}
               disabled={isLoggingIn}
               aria-disabled={!isAuthReady || isLoggingIn}
               className="w-full h-11 flex items-center justify-center gap-2.5 bg-[var(--primary)] hover:bg-[var(--primary-hover)] disabled:opacity-65 text-white font-medium text-[13px] px-4 rounded-[10px] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-bright)]"
@@ -225,7 +275,7 @@ function AppContent() {
               {accountEmail && (
                 <button
                   type="button"
-                  onClick={() => login({ selectAccount: true })}
+                  onClick={() => handleLoginWithAudio({ selectAccount: true })}
                   className="text-[var(--primary-bright)] hover:underline font-medium cursor-pointer transition-colors"
                 >
                   {lang === 'en' ? 'Switch account' : 'สลับบัญชี'}
@@ -291,6 +341,17 @@ function AppContent() {
         </Suspense>
       </Layout>
       <CookieConsentBanner />
+      {showCinematic && (
+        <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[#050507]" />}>
+          <CinematicIntro
+            key={previewActive ? 'preview' : `login-${interactiveLoginCount}`}
+            isSyncReady={isCinematicSyncReady}
+            lang={lang}
+            userName={profile?.name || rememberedAccount?.name || ''}
+            onComplete={handleCinematicComplete}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -70,6 +70,13 @@ export default defineConfig(({ mode }) => {
         codeSplitting: {
           groups: [
             {
+              name: 'three-cinematic',
+              test: /node_modules[\\/](three|@react-three|postprocessing|gsap|camera-controls|maath|meshline|troika-)/,
+              entriesAware: true,
+              minSize: 20 * 1024,
+              priority: 15,
+            },
+            {
               name: 'vendor',
               test: /node_modules[\\/]/,
               entriesAware: true,
@@ -144,6 +151,7 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/_vercel\//],
       },
