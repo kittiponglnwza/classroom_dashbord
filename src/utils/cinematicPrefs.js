@@ -5,7 +5,7 @@
 export const CINEMATIC_PREF_KEY = 'classroom_hub_cinematic_intro';
 
 /**
- * Returns whether the post-login 3D Golden Snap intro is enabled (defaults to true).
+ * Returns whether the post-login Cosmic Gauntlet Snap intro is enabled (defaults to true).
  */
 export function getCinematicIntroEnabled() {
   try {
@@ -18,7 +18,7 @@ export function getCinematicIntroEnabled() {
 }
 
 /**
- * Persists the user's preference for the post-login 3D Golden Snap intro.
+ * Persists the user's preference for the post-login Cosmic Gauntlet Snap intro.
  */
 export function setCinematicIntroEnabled(enabled) {
   const normalized = Boolean(enabled);
@@ -47,30 +47,27 @@ export function prefersReducedMotion() {
 }
 
 /**
- * Safely checks whether WebGL2 or WebGL1 is available on this device.
- * Releases the probe context immediately to avoid leaking GPU contexts.
+ * Safely checks whether a real HTML5 2D Canvas renderer is available (returns false in jsdom).
  */
-export function detectWebGLSupport() {
+export function detectCanvasSupport() {
   try {
-    if (typeof document === 'undefined') return false;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+    if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) {
+      return false;
+    }
     const canvas = document.createElement('canvas');
     if (!canvas || typeof canvas.getContext !== 'function') return false;
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-    if (!gl) return false;
-    try {
-      const loseExt = gl.getExtension?.('WEBGL_lose_context');
-      loseExt?.loseContext?.();
-    } catch {
-      // Ignore context release issues
-    }
-    return true;
+    const ctx = canvas.getContext('2d');
+    return Boolean(ctx && typeof ctx.drawImage === 'function');
   } catch {
     return false;
   }
 }
 
+export const detectWebGLSupport = detectCanvasSupport;
+
 /**
- * Returns true on narrow/mobile viewports so 3D particle counts can be scaled down.
+ * Returns true on narrow/mobile viewports so VFX particle counts can be scaled adaptively.
  */
 export function isMobileViewport() {
   try {

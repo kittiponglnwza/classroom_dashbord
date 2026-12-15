@@ -1,11 +1,10 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useGLTF } from '@react-three/drei';
-import GauntletScene from './GauntletScene';
+import HeroSnapStage from './HeroSnapStage';
 import { SCENE_PHASES, useSnapTimeline } from './SnapController';
 import SkipButton from './SkipButton';
-import { detectWebGLSupport, prefersReducedMotion } from '../../utils/cinematicPrefs';
+import { detectCanvasSupport, prefersReducedMotion } from '../../utils/cinematicPrefs';
 
-class CanvasErrorBoundary extends Component {
+class StageErrorBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false };
@@ -39,12 +38,12 @@ function LightweightFallbackStage({ phase, reducedMotion, userName, lang }) {
       data-testid="cinematic-fallback-stage"
       className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#050507] px-6 text-center"
     >
-      {/* Radial Crimson-Gold Ambient Aura */}
+      {/* Radial Cosmic Multicolor Ambient Aura */}
       <div
         aria-hidden="true"
         className={`absolute h-72 w-72 rounded-full blur-3xl transition-all duration-700 ${
           isBurst
-            ? 'scale-150 bg-[#eab949]/30 opacity-90'
+            ? 'scale-150 bg-gradient-to-tr from-purple-500/35 via-amber-400/35 to-emerald-400/30 opacity-95'
             : 'scale-100 bg-[#9b111e]/25 opacity-75'
         }`}
       />
@@ -58,12 +57,12 @@ function LightweightFallbackStage({ phase, reducedMotion, userName, lang }) {
         >
           <div
             aria-hidden="true"
-            className={`absolute inset-1.5 rounded-full border border-[#9b111e]/60 ${
+            className={`absolute inset-1.5 rounded-full border border-[#c084fc]/55 ${
               !reducedMotion && !isBurst ? 'animate-spin' : ''
             }`}
             style={{ animationDuration: '6s' }}
           />
-          <span className="h-4 w-4 rounded-full bg-gradient-to-br from-[#fff2c2] via-[#eab949] to-[#9b111e] shadow-[0_0_20px_rgba(234,185,73,0.9)]" />
+          <span className="h-4 w-4 rounded-full bg-gradient-to-br from-[#fff2c2] via-[#eab949] to-[#c084fc] shadow-[0_0_20px_rgba(234,185,73,0.9)]" />
         </div>
 
         <div className="space-y-1.5">
@@ -88,20 +87,10 @@ export default function CinematicIntro({
   onComplete,
 }) {
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
-  const webglAvailable = useMemo(() => detectWebGLSupport(), []);
-  const [webglFailed, setWebglFailed] = useState(false);
+  const canvasAvailable = useMemo(() => detectCanvasSupport(), []);
+  const [stageFailed, setStageFailed] = useState(false);
 
-  const shouldRender3D = webglAvailable && !webglFailed && !reducedMotion;
-
-  useEffect(() => {
-    if (shouldRender3D) {
-      try {
-        useGLTF.preload('/models/crimson-gold-gauntlet.glb');
-      } catch {
-        // Ignore preload errors; CanvasErrorBoundary handles fallback
-      }
-    }
-  }, [shouldRender3D]);
+  const shouldRenderHeroCanvas = canvasAvailable && !stageFailed && !reducedMotion;
 
   const { phase, isWaitingForSync, timelineRef, skip } = useSnapTimeline({
     isSyncReady,
@@ -111,8 +100,10 @@ export default function CinematicIntro({
 
   const overlayRef = useRef(null);
   const flashRef = useRef(null);
+  const topBarRef = useRef(null);
+  const bottomBarRef = useRef(null);
 
-  // Sync overlay fade-out and white-gold flash at 60fps without React re-renders
+  // Sync overlay fade-out, white-gold impact flash, and anamorphic cinema bars at 60fps
   useEffect(() => {
     let rafId = null;
     const syncDom = () => {
@@ -122,6 +113,11 @@ export default function CinematicIntro({
       }
       if (flashRef.current) {
         flashRef.current.style.opacity = reducedMotion ? '0' : String(tl.flashOpacity);
+      }
+      if (topBarRef.current && bottomBarRef.current) {
+        const barScale = reducedMotion ? 0 : tl.letterboxProgress;
+        topBarRef.current.style.transform = `scaleY(${barScale})`;
+        bottomBarRef.current.style.transform = `scaleY(${barScale})`;
       }
       if (!tl.done) {
         rafId = window.requestAnimationFrame(syncDom);
@@ -133,11 +129,12 @@ export default function CinematicIntro({
     };
   }, [timelineRef, reducedMotion]);
 
-  const handleWebGLFailure = useCallback(() => {
-    setWebglFailed(true);
+  const handleStageFailure = useCallback(() => {
+    setStageFailed(true);
   }, []);
 
-  const isInteractivelyUnlocked = phase === SCENE_PHASES.REVEAL_DASHBOARD || phase === SCENE_PHASES.DONE;
+  const isInteractivelyUnlocked =
+    phase === SCENE_PHASES.REVEAL_DASHBOARD || phase === SCENE_PHASES.DONE;
 
   return (
     <div
@@ -150,13 +147,13 @@ export default function CinematicIntro({
         isInteractivelyUnlocked ? 'pointer-events-none' : 'pointer-events-auto'
       }`}
     >
-      {/* 3D Crimson Gold Gauntlet Scene or Lightweight Fallback */}
-      {shouldRender3D ? (
-        <CanvasErrorBoundary onFailure={handleWebGLFailure}>
+      {/* Photorealistic Widescreen Character & Real-Time Cosmic VFX Stage */}
+      {shouldRenderHeroCanvas ? (
+        <StageErrorBoundary onFailure={handleStageFailure}>
           <div className="h-full w-full">
-            <GauntletScene timelineRef={timelineRef} onWebGLFailure={handleWebGLFailure} />
+            <HeroSnapStage timelineRef={timelineRef} onAssetError={handleStageFailure} />
           </div>
-        </CanvasErrorBoundary>
+        </StageErrorBoundary>
       ) : (
         <LightweightFallbackStage
           phase={phase}
@@ -166,28 +163,45 @@ export default function CinematicIntro({
         />
       )}
 
-      {/* Cinema Vignette */}
+      {/* Subtle Cinema Vignette */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_38%,rgba(5,5,7,0.82)_100%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(5,5,7,0.72)_100%)]"
       />
 
-      {/* Minimal Cinema Brand Watermark */}
-      <div className="pointer-events-none fixed left-5 top-5 z-20 sm:left-8 sm:top-7">
+      {/* Anamorphic Widescreen Cinema Letterbox Bars */}
+      <div
+        ref={topBarRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[4.8vh] origin-top bg-black"
+      />
+      <div
+        ref={bottomBarRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[4.8vh] origin-bottom bg-black"
+      />
+
+      {/* Minimal Cinema Brand Watermark & User Welcome */}
+      <div className="pointer-events-none fixed left-5 top-[max(1.1rem,5.6vh)] z-30 sm:left-8">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[#eab949] shadow-[0_0_10px_rgba(234,185,73,0.9)]" />
-          <span className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#f6e7c1]/85">
+          <span className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#f6e7c1]/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
             Classroom Hub
           </span>
+          {userName && shouldRenderHeroCanvas && (
+            <span className="hidden sm:inline text-[11px] font-mono text-white/65">
+              • {userName}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Synchronized White-Gold Screen Flash (Scene 04) */}
+      {/* Synchronized White-Gold Impact Screen Flash */}
       <div
         ref={flashRef}
         aria-hidden="true"
         style={{ opacity: 0 }}
-        className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(circle_at_center,#ffffff_0%,#ffe69c_45%,rgba(234,185,73,0.45)_100%)]"
+        className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(circle_at_35%_38%,#ffffff_0%,#ffe69c_42%,rgba(192,132,252,0.35)_100%)]"
       />
 
       {/* Status Telemetry & Skip Control */}
