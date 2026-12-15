@@ -1,7 +1,9 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as THREE from 'three';
 import CinematicIntro from '../../../src/components/cinematic/CinematicIntro';
+import { createStylizedGauntlet, GAUNTLET_POSES } from '../../../src/components/cinematic/gauntletBuilder';
 import Settings from '../../../src/pages/Settings';
 import { AuthProvider } from '../../../src/contexts/AuthContext';
 import { SettingsProvider } from '../../../src/contexts/SettingsContext';
@@ -11,8 +13,8 @@ import {
   getCinematicIntroEnabled,
   setCinematicIntroEnabled,
   prefersReducedMotion,
-  detectCanvasSupport,
   detectWebGLSupport,
+  resetWebGLSupportCache,
   isMobileViewport,
 } from '../../../src/utils/cinematicPrefs';
 import {
@@ -24,16 +26,51 @@ import {
 } from '../../../src/utils/snapAudio';
 import { setActiveEmail, saveToken, saveProfile } from '../../../src/utils/storage';
 
-describe('Cosmic Gauntlet Slow-Motion Snap Cinematic Intro', () => {
+vi.mock('../../../src/components/cinematic/GauntletScene', () => ({
+  default: () => <div data-testid="mock-webgl-gauntlet-canvas" />,
+}));
+
+describe('Stylized 3D Crimson-Gold Gauntlet Slow-Motion Snap Intro', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    resetWebGLSupportCache();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    resetWebGLSupportCache();
     disposeSnapAudio();
+  });
+
+  it('builds the in-memory stylized 3D standing hero & gauntlet with 6 cosmic gems, exact pinch contact, and clean disposal', () => {
+    const rig = createStylizedGauntlet();
+    expect(rig.root.name).toBe('GauntletRoot');
+    expect(rig.gemMaterials).toHaveLength(6);
+    expect(rig.nodes.torso).toBeTruthy();
+    expect(rig.nodes.head).toBeTruthy();
+    expect(rig.nodes.rightShoulder).toBeTruthy();
+    expect(rig.nodes.rightElbow).toBeTruthy();
+    expect(rig.nodes.thumbBase).toBeTruthy();
+    expect(rig.nodes.middleProx).toBeTruthy();
+    expect(rig.nodes.snapContact).toBeTruthy();
+
+    // Verify thumb and middle fingertips align closely in the charge pinch pose
+    const thumbTip = rig.root.getObjectByName('Thumb_Tip');
+    const middleTip = rig.root.getObjectByName('Middle_Tip');
+    expect(thumbTip).toBeTruthy();
+    expect(middleTip).toBeTruthy();
+
+    rig.root.updateMatrixWorld(true);
+    const tPos = new THREE.Vector3();
+    const mPos = new THREE.Vector3();
+    thumbTip.getWorldPosition(tPos);
+    middleTip.getWorldPosition(mPos);
+    expect(tPos.distanceTo(mPos)).toBeLessThan(0.22);
+    expect(GAUNTLET_POSES.snap.middleProx[0]).toBeGreaterThan(GAUNTLET_POSES.charge.middleProx[0]);
+
+    expect(() => rig.dispose()).not.toThrow();
   });
 
   it('persists cinematic intro preference and safely detects runtime capabilities', () => {
@@ -47,7 +84,6 @@ describe('Cosmic Gauntlet Slow-Motion Snap Cinematic Intro', () => {
     expect(getCinematicIntroEnabled()).toBe(true);
 
     expect(typeof prefersReducedMotion()).toBe('boolean');
-    expect(detectCanvasSupport()).toBe(false);
     expect(detectWebGLSupport()).toBe(false);
     expect(typeof isMobileViewport()).toBe('boolean');
   });
@@ -164,9 +200,8 @@ describe('Cosmic Gauntlet Slow-Motion Snap Cinematic Intro', () => {
 
     expect(screen.getByTestId('cinematic-intro-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('cinematic-fallback-stage')).toBeInTheDocument();
-    expect(screen.getByText(/TopZ/)).toBeInTheDocument();
 
-    // Advance past 3.5s simulated time while sync is STILL pending -> holds in CHARGING, does NOT complete
+    // Advance past 3.5s simulated time while sync is STILL pending -> holds in CHARGING
     act(() => {
       vi.advanceTimersByTime(1200);
     });
@@ -239,6 +274,49 @@ describe('Cosmic Gauntlet Slow-Motion Snap Cinematic Intro', () => {
 
     rafSpy.mockRestore();
     cafSpy.mockRestore();
+  });
+
+  it('still renders the 3D Gauntlet stage on Windows PCs where prefers-reduced-motion is true', () => {
+    const origMatchMedia = window.matchMedia;
+    const origUserAgent = navigator.userAgent;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    Object.defineProperty(window.navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/134.0.0.0',
+      configurable: true,
+    });
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({});
+    resetWebGLSupportCache();
+
+    try {
+      const view = render(
+        <CinematicIntro
+          isSyncReady={false}
+          mode="login"
+          lang="th"
+          userName="TopZ"
+          onComplete={vi.fn()}
+        />
+      );
+
+      expect(screen.getByTestId('gauntlet-3d-stage')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-webgl-gauntlet-canvas')).toBeInTheDocument();
+      expect(screen.queryByTestId('cinematic-fallback-stage')).not.toBeInTheDocument();
+      view.unmount();
+    } finally {
+      window.matchMedia = origMatchMedia;
+      Object.defineProperty(window.navigator, 'userAgent', {
+        value: origUserAgent,
+        configurable: true,
+      });
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      resetWebGLSupportCache();
+    }
   });
 
   it('exposes cinematic intro toggle and Preview Snap button in Settings Account tab', () => {

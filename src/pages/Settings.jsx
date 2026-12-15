@@ -654,19 +654,19 @@ export default function Settings() {
                   </div>
                 </form>
 
-                {/* Cinematic Post-Login Transition Preference */}
+                {/* Cinematic 3D Gauntlet Post-Login Transition Preference */}
                 <div className="pt-5 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <Sparkles size={15} strokeWidth={1.5} className="text-[#eab949] shrink-0" />
                       <h3 className="text-sm font-medium text-[var(--text-heading)]">
-                        {isTh ? 'ฉากแอนิเมชันหลังล็อกอิน (Cosmic Gauntlet Snap)' : 'Post-Login Cosmic Snap Scene'}
+                        {isTh ? 'แอนิเมชันถุงมือ 3D หลังล็อกอิน (Crimson Gold Snap)' : '3D Gauntlet Snap Intro'}
                       </h3>
                     </div>
                     <p className="text-xs text-[var(--text-secondary)]">
                       {isTh
-                        ? 'แสดงฉากชาร์จพลังอัญมณีและดีดนิ้วสโลว์โมชันพร้อมเสียงเอฟเฟกต์ระหว่างรอซิงก์ข้อมูล'
-                        : 'Play the widescreen cosmic gauntlet charge & slow-motion snap scene while syncing'}
+                        ? 'แสดงฉากถุงมือเกราะ 3D ชาร์จพลังอัญมณีและดีดนิ้วสโลว์โมชันระหว่างรอซิงก์ข้อมูล'
+                        : 'Play the stylized 3D Crimson-Gold Gauntlet charge & slow-motion snap while syncing'}
                     </p>
                   </div>
 

@@ -2,16 +2,18 @@ import { useEffect } from 'react';
 import { FastForward } from 'lucide-react';
 import { SCENE_PHASES } from './SnapController';
 
-function getPhaseLabel(phase, isWaitingForSync, lang) {
+function getPhaseLabel(phase, isWaitingForSync, mode, lang) {
   const isTh = lang === 'th';
   if (phase === SCENE_PHASES.LOADING) {
     return isTh ? 'กำลังเปิดฉากสนามรบ...' : 'Initializing workspace...';
   }
   if (phase === SCENE_PHASES.REVEAL) {
-    return isTh ? 'กำลังเชื่อมต่อบัญชีและรายวิชา...' : 'Connecting your courses...';
+    return mode === 'preview'
+      ? (isTh ? 'เตรียมถุงมืออัญมณี...' : 'Readying cosmic gauntlet...')
+      : (isTh ? 'กำลังเชื่อมต่อบัญชีและรายวิชา...' : 'Connecting your courses...');
   }
   if (phase === SCENE_PHASES.CHARGING) {
-    if (isWaitingForSync) {
+    if (isWaitingForSync && mode !== 'preview') {
       return isTh
         ? 'กำลังชาร์จพลังงานรอซิงก์ Google Classroom...'
         : 'Charging gauntlet — syncing Google Classroom...';
@@ -19,10 +21,14 @@ function getPhaseLabel(phase, isWaitingForSync, lang) {
     return isTh ? 'กำลังชาร์จพลังงานอัญมณีทั้ง 6...' : 'Charging cosmic stones...';
   }
   if (phase === SCENE_PHASES.SLOW_MO) {
-    return isTh ? 'ซิงก์พร้อมแล้ว — เตรียมดีดนิ้ว...' : 'Sync ready — bracing for snap...';
+    return mode === 'preview'
+      ? (isTh ? 'รวบรวมพลังงานสูงสุด — เตรียมดีดนิ้ว...' : 'Maximum power — bracing for snap...')
+      : (isTh ? 'ซิงก์พร้อมแล้ว — เตรียมดีดนิ้ว...' : 'Sync ready — bracing for snap...');
   }
   if (phase === SCENE_PHASES.SNAP || phase === SCENE_PHASES.EXPLOSION) {
-    return isTh ? 'ซิงก์ข้อมูลเสร็จสมบูรณ์!' : 'Sync complete!';
+    return mode === 'preview'
+      ? (isTh ? 'ปลดปล่อยพลังงาน!' : 'Cosmic snap unleashed!')
+      : (isTh ? 'ซิงก์ข้อมูลเสร็จสมบูรณ์!' : 'Sync complete!');
   }
   if (phase === SCENE_PHASES.REVEAL_DASHBOARD) {
     return isTh ? 'กำลังเข้าสู่หน้าแดชบอร์ด...' : 'Entering Dashboard...';
@@ -30,9 +36,15 @@ function getPhaseLabel(phase, isWaitingForSync, lang) {
   return isTh ? 'พร้อมใช้งาน' : 'Ready';
 }
 
-export default function SkipButton({ phase, isWaitingForSync, lang = 'th', onSkip }) {
+export default function SkipButton({
+  phase,
+  isWaitingForSync,
+  mode = 'login',
+  lang = 'th',
+  onSkip,
+}) {
   const isTh = lang === 'th';
-  const statusLabel = getPhaseLabel(phase, isWaitingForSync, lang);
+  const statusLabel = getPhaseLabel(phase, isWaitingForSync, mode, lang);
 
   const isCompleteBeat =
     phase === SCENE_PHASES.SNAP ||

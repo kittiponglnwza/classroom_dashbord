@@ -4,8 +4,10 @@
 
 export const CINEMATIC_PREF_KEY = 'classroom_hub_cinematic_intro';
 
+let cachedWebGLSupport = null;
+
 /**
- * Returns whether the post-login Cosmic Gauntlet Snap intro is enabled (defaults to true).
+ * Returns whether the post-login 3D Gauntlet Snap intro is enabled (defaults to true).
  */
 export function getCinematicIntroEnabled() {
   try {
@@ -18,7 +20,7 @@ export function getCinematicIntroEnabled() {
 }
 
 /**
- * Persists the user's preference for the post-login Cosmic Gauntlet Snap intro.
+ * Persists the user's preference for the post-login 3D Gauntlet Snap intro.
  */
 export function setCinematicIntroEnabled(enabled) {
   const normalized = Boolean(enabled);
@@ -34,6 +36,8 @@ export function setCinematicIntroEnabled(enabled) {
 
 /**
  * Checks whether the OS/browser prefers reduced motion.
+ * Note: On Windows 10/11, disabling OS window animations sets this true globally;
+ * we use this only to soften full-screen flash intensity, NEVER to block the 3D Gauntlet.
  */
 export function prefersReducedMotion() {
   try {
@@ -47,27 +51,44 @@ export function prefersReducedMotion() {
 }
 
 /**
- * Safely checks whether a real HTML5 2D Canvas renderer is available (returns false in jsdom).
+ * Safely checks whether WebGL2 or WebGL1 is available on this device (returns false in jsdom).
+ * Cached after first probe so we never churn GPU contexts right before <Canvas> mounts on Windows PCs.
  */
-export function detectCanvasSupport() {
+export function detectWebGLSupport() {
+  if (cachedWebGLSupport !== null) return cachedWebGLSupport;
   try {
-    if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+    if (typeof document === 'undefined' || typeof window === 'undefined') {
+      return false;
+    }
     if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) {
       return false;
     }
     const canvas = document.createElement('canvas');
-    if (!canvas || typeof canvas.getContext !== 'function') return false;
-    const ctx = canvas.getContext('2d');
-    return Boolean(ctx && typeof ctx.drawImage === 'function');
+    if (!canvas || typeof canvas.getContext !== 'function') {
+      cachedWebGLSupport = false;
+      return false;
+    }
+    const gl =
+      canvas.getContext('webgl2') ||
+      canvas.getContext('webgl') ||
+      canvas.getContext('experimental-webgl');
+    cachedWebGLSupport = Boolean(gl);
+    return cachedWebGLSupport;
   } catch {
+    cachedWebGLSupport = false;
     return false;
   }
 }
 
-export const detectWebGLSupport = detectCanvasSupport;
+/**
+ * Resets cached WebGL probe (used by unit tests when mocking canvas contexts).
+ */
+export function resetWebGLSupportCache() {
+  cachedWebGLSupport = null;
+}
 
 /**
- * Returns true on narrow/mobile viewports so VFX particle counts can be scaled adaptively.
+ * Returns true on narrow/mobile viewports so 3D particle counts can be scaled adaptively.
  */
 export function isMobileViewport() {
   try {

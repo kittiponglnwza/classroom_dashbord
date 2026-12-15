@@ -99,7 +99,7 @@ function AppContent() {
     document.documentElement.classList.add('dark');
   }, []);
 
-  // Allow Settings page (or dev tools) to trigger a preview of the 3D Crimson Gold Snap
+  // Allow Settings page (or ?previewSnap=1 URL query) to trigger a preview of the 3D Gauntlet Snap
   useEffect(() => {
     let previewTimer = null;
     const handlePreview = () => {
@@ -111,8 +111,18 @@ function AppContent() {
       }, 2250);
     };
     window.addEventListener('classroom_hub_preview_snap', handlePreview);
+
+    let initialUrlTimer = null;
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('previewSnap') === '1'
+    ) {
+      initialUrlTimer = setTimeout(handlePreview, 40);
+    }
+
     return () => {
       if (previewTimer) clearTimeout(previewTimer);
+      if (initialUrlTimer) clearTimeout(initialUrlTimer);
       window.removeEventListener('classroom_hub_preview_snap', handlePreview);
     };
   }, []);
@@ -304,6 +314,18 @@ function AppContent() {
         </div>
 
         <CookieConsentBanner />
+        {previewActive && (
+          <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[#07070c]" />}>
+            <CinematicIntro
+              key="preview-login-gate"
+              mode="preview"
+              isSyncReady={previewSyncReady}
+              lang={lang}
+              userName={accountName}
+              onComplete={handleCinematicComplete}
+            />
+          </Suspense>
+        )}
       </div>
     );
   }
@@ -345,6 +367,7 @@ function AppContent() {
         <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[#050507]" />}>
           <CinematicIntro
             key={previewActive ? 'preview' : `login-${interactiveLoginCount}`}
+            mode={previewActive ? 'preview' : 'login'}
             isSyncReady={isCinematicSyncReady}
             lang={lang}
             userName={profile?.name || rememberedAccount?.name || ''}

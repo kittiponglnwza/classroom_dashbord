@@ -1,10 +1,10 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import HeroSnapStage from './HeroSnapStage';
+import GauntletScene from './GauntletScene';
 import { SCENE_PHASES, useSnapTimeline } from './SnapController';
 import SkipButton from './SkipButton';
-import { detectCanvasSupport, prefersReducedMotion } from '../../utils/cinematicPrefs';
+import { detectWebGLSupport, prefersReducedMotion } from '../../utils/cinematicPrefs';
 
-class StageErrorBoundary extends Component {
+class CanvasErrorBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false };
@@ -36,9 +36,8 @@ function LightweightFallbackStage({ phase, reducedMotion, userName, lang }) {
   return (
     <div
       data-testid="cinematic-fallback-stage"
-      className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#050507] px-6 text-center"
+      className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#07070c] px-6 text-center"
     >
-      {/* Radial Cosmic Multicolor Ambient Aura */}
       <div
         aria-hidden="true"
         className={`absolute h-72 w-72 rounded-full blur-3xl transition-all duration-700 ${
@@ -48,7 +47,6 @@ function LightweightFallbackStage({ phase, reducedMotion, userName, lang }) {
         }`}
       />
 
-      {/* Minimal Metallic Emblem Ring */}
       <div className="relative flex flex-col items-center space-y-5">
         <div
           className={`relative flex h-24 w-24 items-center justify-center rounded-full border border-[#eab949]/45 bg-[#120b0e]/80 shadow-[0_0_45px_rgba(234,185,73,0.25)] transition-transform duration-500 ${
@@ -84,17 +82,22 @@ export default function CinematicIntro({
   isSyncReady = false,
   lang = 'th',
   userName = '',
+  mode = 'login',
   onComplete,
 }) {
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
-  const canvasAvailable = useMemo(() => detectCanvasSupport(), []);
-  const [stageFailed, setStageFailed] = useState(false);
+  const webglAvailable = useMemo(() => detectWebGLSupport(), []);
+  const [webglFailed, setWebglFailed] = useState(false);
 
-  const shouldRenderHeroCanvas = canvasAvailable && !stageFailed && !reducedMotion;
+  // CRITICAL PC FIX: Never block the 3D Gauntlet when prefers-reduced-motion is true!
+  // On Windows 10/11 PCs with OS window animations disabled, Chromium sets prefers-reduced-motion=true,
+  // which previously hid the 3D Gauntlet on PC while showing it on iPad.
+  const shouldRender3D = webglAvailable && !webglFailed;
 
   const { phase, isWaitingForSync, timelineRef, skip } = useSnapTimeline({
     isSyncReady,
-    reducedMotion,
+    isAssetReady: true,
+    reducedMotion: reducedMotion && mode !== 'preview',
     onComplete,
   });
 
@@ -103,7 +106,6 @@ export default function CinematicIntro({
   const topBarRef = useRef(null);
   const bottomBarRef = useRef(null);
 
-  // Sync overlay fade-out, white-gold impact flash, and anamorphic cinema bars at 60fps
   useEffect(() => {
     let rafId = null;
     const syncDom = () => {
@@ -112,12 +114,11 @@ export default function CinematicIntro({
         overlayRef.current.style.opacity = String(tl.fadeOutOpacity);
       }
       if (flashRef.current) {
-        flashRef.current.style.opacity = reducedMotion ? '0' : String(tl.flashOpacity);
+        flashRef.current.style.opacity = String(tl.flashOpacity);
       }
       if (topBarRef.current && bottomBarRef.current) {
-        const barScale = reducedMotion ? 0 : tl.letterboxProgress;
-        topBarRef.current.style.transform = `scaleY(${barScale})`;
-        bottomBarRef.current.style.transform = `scaleY(${barScale})`;
+        topBarRef.current.style.transform = `scaleY(${tl.letterboxProgress})`;
+        bottomBarRef.current.style.transform = `scaleY(${tl.letterboxProgress})`;
       }
       if (!tl.done) {
         rafId = window.requestAnimationFrame(syncDom);
@@ -127,10 +128,10 @@ export default function CinematicIntro({
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [timelineRef, reducedMotion]);
+  }, [timelineRef]);
 
-  const handleStageFailure = useCallback(() => {
-    setStageFailed(true);
+  const handleWebGLFailure = useCallback(() => {
+    setWebglFailed(true);
   }, []);
 
   const isInteractivelyUnlocked =
@@ -143,17 +144,17 @@ export default function CinematicIntro({
       aria-modal="true"
       aria-label={lang === 'th' ? 'กำลังซิงก์ข้อมูลเข้าสู่ระบบ' : 'Synchronizing workspace'}
       data-testid="cinematic-intro-overlay"
-      className={`fixed inset-0 z-[120] overflow-hidden bg-[#050507] select-none ${
+      className={`fixed inset-0 z-[120] overflow-hidden bg-[#07070c] select-none ${
         isInteractivelyUnlocked ? 'pointer-events-none' : 'pointer-events-auto'
       }`}
     >
-      {/* Photorealistic Widescreen Character & Real-Time Cosmic VFX Stage */}
-      {shouldRenderHeroCanvas ? (
-        <StageErrorBoundary onFailure={handleStageFailure}>
-          <div className="h-full w-full">
-            <HeroSnapStage timelineRef={timelineRef} onAssetError={handleStageFailure} />
+      {/* Stylized 3D Cel-Metallic Crimson-Gold Gauntlet Scene */}
+      {shouldRender3D ? (
+        <CanvasErrorBoundary onFailure={handleWebGLFailure}>
+          <div data-testid="gauntlet-3d-stage" className="h-full w-full">
+            <GauntletScene timelineRef={timelineRef} onWebGLFailure={handleWebGLFailure} />
           </div>
-        </StageErrorBoundary>
+        </CanvasErrorBoundary>
       ) : (
         <LightweightFallbackStage
           phase={phase}
@@ -163,36 +164,31 @@ export default function CinematicIntro({
         />
       )}
 
-      {/* Subtle Cinema Vignette */}
+      {/* Cinema Vignette */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(5,5,7,0.72)_100%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,transparent_40%,rgba(5,5,9,0.8)_100%)]"
       />
 
-      {/* Anamorphic Widescreen Cinema Letterbox Bars */}
+      {/* Anamorphic Cinema Letterbox Bars */}
       <div
         ref={topBarRef}
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[4.8vh] origin-top bg-black"
+        className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[4.5vh] origin-top bg-black"
       />
       <div
         ref={bottomBarRef}
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[4.8vh] origin-bottom bg-black"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[4.5vh] origin-bottom bg-black"
       />
 
-      {/* Minimal Cinema Brand Watermark & User Welcome */}
-      <div className="pointer-events-none fixed left-5 top-[max(1.1rem,5.6vh)] z-30 sm:left-8">
+      {/* Minimal Cinema Brand Watermark */}
+      <div className="pointer-events-none fixed left-5 top-[max(1.1rem,5.4vh)] z-30 sm:left-8">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-[#eab949] shadow-[0_0_10px_rgba(234,185,73,0.9)]" />
-          <span className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#f6e7c1]/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+          <span className="text-[11px] font-mono uppercase tracking-[0.26em] text-[#f6e7c1]/90">
             Classroom Hub
           </span>
-          {userName && shouldRenderHeroCanvas && (
-            <span className="hidden sm:inline text-[11px] font-mono text-white/65">
-              • {userName}
-            </span>
-          )}
         </div>
       </div>
 
@@ -201,13 +197,14 @@ export default function CinematicIntro({
         ref={flashRef}
         aria-hidden="true"
         style={{ opacity: 0 }}
-        className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(circle_at_35%_38%,#ffffff_0%,#ffe69c_42%,rgba(192,132,252,0.35)_100%)]"
+        className="pointer-events-none fixed inset-0 z-30 bg-[radial-gradient(circle_at_center,#ffffff_0%,#ffe69c_45%,rgba(192,132,252,0.38)_100%)]"
       />
 
       {/* Status Telemetry & Skip Control */}
       <SkipButton
         phase={phase}
         isWaitingForSync={isWaitingForSync}
+        mode={mode}
         lang={lang}
         onSkip={skip}
       />
