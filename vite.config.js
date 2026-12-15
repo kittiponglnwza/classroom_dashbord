@@ -70,8 +70,8 @@ export default defineConfig(({ mode }) => {
         codeSplitting: {
           groups: [
             {
-              name: 'three-cinematic',
-              test: /node_modules[\\/](three|@react-three|postprocessing|gsap|camera-controls|maath|meshline|troika-)/,
+              name: 'cinematic-vendor',
+              test: /node_modules[\\/](gsap)/,
               entriesAware: true,
               minSize: 20 * 1024,
               priority: 15,

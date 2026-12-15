@@ -11,18 +11,20 @@ import {
   getCinematicIntroEnabled,
   setCinematicIntroEnabled,
   prefersReducedMotion,
+  detectCanvasSupport,
   detectWebGLSupport,
   isMobileViewport,
 } from '../../../src/utils/cinematicPrefs';
 import {
   primeSnapAudio,
   startChargeHum,
+  playSlowMoDrop,
   playSnapSound,
   disposeSnapAudio,
 } from '../../../src/utils/snapAudio';
 import { setActiveEmail, saveToken, saveProfile } from '../../../src/utils/storage';
 
-describe('Crimson Gold Snap Cinematic Intro', () => {
+describe('Cosmic Gauntlet Slow-Motion Snap Cinematic Intro', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
@@ -45,17 +47,20 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
     expect(getCinematicIntroEnabled()).toBe(true);
 
     expect(typeof prefersReducedMotion()).toBe('boolean');
+    expect(detectCanvasSupport()).toBe(false);
     expect(detectWebGLSupport()).toBe(false);
     expect(typeof isMobileViewport()).toBe('boolean');
   });
 
-  it('handles snapAudio safely with and without Web Audio API', () => {
+  it('handles charge hum, 6-stone chimes, slow-mo drop, and snap sound safely', () => {
     expect(primeSnapAudio()).toBe(false);
     const noopHum = startChargeHum();
     expect(() => {
       noopHum.setIntensity(0.75);
+      noopHum.triggerGemChime(2);
       noopHum.stop();
     }).not.toThrow();
+    expect(playSlowMoDrop()).toBe(false);
     expect(playSnapSound()).toBe(false);
 
     const createGainNode = () => ({
@@ -63,6 +68,7 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
         value: 0,
         setValueAtTime: vi.fn(),
         setTargetAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
         exponentialRampToValueAtTime: vi.fn(),
         cancelScheduledValues: vi.fn(),
       },
@@ -71,14 +77,24 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
     });
     const createOsc = () => ({
       type: 'sine',
-      frequency: { setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      frequency: {
+        setValueAtTime: vi.fn(),
+        setTargetAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
       connect: vi.fn(),
       start: vi.fn(),
       stop: vi.fn(),
     });
     const createFilter = () => ({
       type: 'lowpass',
-      frequency: { setValueAtTime: vi.fn(), setTargetAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+      frequency: {
+        setValueAtTime: vi.fn(),
+        setTargetAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
       Q: { setValueAtTime: vi.fn() },
       connect: vi.fn(),
     });
@@ -94,8 +110,8 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
       createGain = vi.fn(createGainNode);
       createOscillator = vi.fn(createOsc);
       createBiquadFilter = vi.fn(createFilter);
-      createBuffer = vi.fn(() => ({
-        getChannelData: () => new Float32Array(2048),
+      createBuffer = vi.fn((_ch, len) => ({
+        getChannelData: () => new Float32Array(len || 2048),
       }));
       createBufferSource = vi.fn(() => ({
         buffer: null,
@@ -111,20 +127,23 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
       expect(primeSnapAudio()).toBe(true);
       const hum = startChargeHum();
       hum.setIntensity(0.9);
-      expect(playSnapSound()).toBe(true);
+      hum.triggerGemChime(0);
+      hum.triggerGemChime(5);
       hum.stop();
+      expect(playSlowMoDrop()).toBe(true);
+      expect(playSnapSound()).toBe(true);
       disposeSnapAudio();
     } finally {
       window.AudioContext = origAudioCtx;
     }
   });
 
-  it('waits for isSyncReady before completing and fades out cleanly once ready', () => {
+  it('waits for isSyncReady before entering slow-mo snap and completes cleanly once ready', () => {
     vi.useFakeTimers();
     let now = 0;
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       return window.setTimeout(() => {
-        now += 100;
+        now += 50;
         cb(now);
       }, 16);
     });
@@ -147,13 +166,13 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
     expect(screen.getByTestId('cinematic-fallback-stage')).toBeInTheDocument();
     expect(screen.getByText(/TopZ/)).toBeInTheDocument();
 
-    // Advance past 3 seconds while sync is STILL pending -> must NOT complete yet
+    // Advance past 3.5s simulated time while sync is STILL pending -> holds in CHARGING, does NOT complete
     act(() => {
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(1200);
     });
     expect(onComplete).not.toHaveBeenCalled();
 
-    // Sync completes -> sequence snaps, explodes, fades out, and calls onComplete
+    // Sync completes -> enters SLOW_MO -> SNAP -> EXPLOSION -> REVEAL_DASHBOARD -> calls onComplete
     rerender(
       <CinematicIntro
         isSyncReady={true}
@@ -164,7 +183,7 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(1500);
+      vi.advanceTimersByTime(2200);
     });
 
     expect(onComplete).toHaveBeenCalledTimes(1);
@@ -177,7 +196,7 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
     let now = 0;
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
       return window.setTimeout(() => {
-        now += 60;
+        now += 50;
         cb(now);
       }, 16);
     });
@@ -198,12 +217,11 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
 
     fireEvent.click(screen.getByTestId('skip-cinematic-btn'));
     act(() => {
-      vi.advanceTimersByTime(250);
+      vi.advanceTimersByTime(260);
     });
     expect(onComplete).toHaveBeenCalledTimes(1);
     view.unmount();
 
-    // Also verify Escape key shortcut
     const onCompleteEsc = vi.fn();
     render(
       <CinematicIntro
@@ -215,7 +233,7 @@ describe('Crimson Gold Snap Cinematic Intro', () => {
     );
     fireEvent.keyDown(window, { key: 'Escape' });
     act(() => {
-      vi.advanceTimersByTime(250);
+      vi.advanceTimersByTime(260);
     });
     expect(onCompleteEsc).toHaveBeenCalledTimes(1);
 
