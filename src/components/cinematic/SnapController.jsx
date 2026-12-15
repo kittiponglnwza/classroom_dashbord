@@ -44,16 +44,26 @@ function clamp01(v) {
  * - Dramatic 0.10x bullet-time slow-motion beat right before the snap
  * - Heavy snap impact + shockwave halo + 6-color cosmic lightning explosion
  */
-export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete }) {
+export function useSnapTimeline({
+  isSyncReady,
+  isAssetReady = true,
+  reducedMotion = false,
+  onComplete,
+}) {
   const [phase, setPhase] = useState(SCENE_PHASES.LOADING);
   const [isWaitingForSync, setIsWaitingForSync] = useState(false);
 
   const isSyncReadyRef = useRef(Boolean(isSyncReady));
+  const isAssetReadyRef = useRef(Boolean(isAssetReady));
   const onCompleteRef = useRef(onComplete);
 
   useEffect(() => {
     isSyncReadyRef.current = Boolean(isSyncReady);
   }, [isSyncReady]);
+
+  useEffect(() => {
+    isAssetReadyRef.current = Boolean(isAssetReady);
+  }, [isAssetReady]);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
@@ -141,6 +151,7 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
     state.completedCalled = false;
 
     let rafId = null;
+    let wallWaitSec = 0;
     let lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const finishOnce = () => {
@@ -160,10 +171,10 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
     const tick = (nowTs) => {
       const dt = Math.min(0.05, Math.max(0.001, (nowTs - lastTs) / 1000));
       lastTs = nowTs;
-      tl.elapsed += dt;
 
       // Immediate skip fade-out branch
       if (tl.skipping) {
+        tl.elapsed += dt;
         const skipElapsed = tl.elapsed - (state.skipStartElapsed ?? tl.elapsed);
         const p = clamp01(skipElapsed / SKIP_FADE_DURATION);
         tl.fadeOutOpacity = state.skipInitialFade * (1 - easeOutCubic(p));
@@ -176,52 +187,21 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
         return;
       }
 
-      // Calm reduced-motion fallback timeline (no rapid flashes or shake)
-      if (reducedMotion) {
-        const ready = isSyncReadyRef.current || tl.elapsed >= SAFETY_SYNC_TIMEOUT_SEC;
-        tl.simTime += dt * 0.4;
-        if (tl.elapsed < 0.5) {
-          tl.phase = SCENE_PHASES.LOADING;
-          tl.loadingProgress = clamp01(tl.elapsed / 0.5);
-        } else if (!ready) {
-          tl.phase = SCENE_PHASES.CHARGING;
-          tl.loadingProgress = 1;
-          tl.revealProgress = 1;
-          tl.chargeProgress = 0.78 + 0.12 * Math.sin(tl.elapsed * 2.5);
-          tl.activeGemCount = 6;
-          if (!state.lastWaiting) {
-            state.lastWaiting = true;
-            setIsWaitingForSync(true);
-          }
-        } else {
-          if (state.slowMoStartElapsed === null) {
-            state.slowMoStartElapsed = tl.elapsed;
-            tl.snapped = true;
-          }
-          if (state.lastWaiting) {
-            state.lastWaiting = false;
-            setIsWaitingForSync(false);
-          }
-          const revealAge = tl.elapsed - state.slowMoStartElapsed;
-          const p = clamp01(revealAge / 0.5);
-          tl.phase = SCENE_PHASES.REVEAL_DASHBOARD;
-          tl.revealDashboardProgress = p;
-          tl.fadeOutOpacity = 1 - easeOutCubic(p);
-          tl.letterboxProgress = 1 - easeOutCubic(p);
-          if (p >= 1) {
-            finishOnce();
-            return;
-          }
-        }
-        if (tl.phase !== state.lastPhase) {
-          state.lastPhase = tl.phase;
-          setPhase(tl.phase);
-        }
+      // Hold gently inside LOADING until hero-ready.webp finishes decoding (max 1.5s safety cap)
+      if (!isAssetReadyRef.current && wallWaitSec < 1.5) {
+        wallWaitSec += dt;
+        tl.elapsed = Math.min(T_LOADING_END * 0.85, tl.elapsed + dt * 0.25);
+        tl.phase = SCENE_PHASES.LOADING;
+        tl.loadingProgress = clamp01(tl.elapsed / T_LOADING_END);
         rafId = window.requestAnimationFrame(tick);
         return;
       }
 
-      // Full widescreen slow-motion snap timeline
+      tl.elapsed += dt;
+      const flashScale = reducedMotion ? 0.5 : 1;
+
+      // Full widescreen slow-motion snap timeline (always active even on Windows gaming PCs
+      // where OS window-minimize animations are disabled)
       const t = tl.elapsed;
 
       if (t < T_LOADING_END) {
@@ -294,7 +274,7 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
           const p = clamp01(postRelease / SLOW_MO_DURATION);
           tl.slowMoProgress = easeSlowMoZoom(p);
           tl.timeScale = 0.1;
-          tl.flashOpacity = p > 0.86 ? ((p - 0.86) / 0.14) * 0.25 : 0;
+          tl.flashOpacity = (p > 0.86 ? ((p - 0.86) / 0.14) * 0.25 : 0) * flashScale;
         } else if (postRelease < SLOW_MO_DURATION + SNAP_DURATION) {
           // THE SNAP IMPACT (slow-mo shockwave halo + golden sparks!)
           tl.phase = SCENE_PHASES.SNAP;
@@ -310,7 +290,9 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
           tl.timeScale = 0.22 + p * 0.9;
           tl.snapProgress = easeSnapImpact(p);
           tl.flashOpacity =
-            p < 0.22 ? 0.25 + (p / 0.22) * 0.7 : Math.max(0.12, (1 - (p - 0.22) / 0.78) * 0.95);
+            (p < 0.22
+              ? 0.25 + (p / 0.22) * 0.7
+              : Math.max(0.12, (1 - (p - 0.22) / 0.78) * 0.95)) * flashScale;
         } else if (postRelease < SLOW_MO_DURATION + SNAP_DURATION + EXPLOSION_DURATION) {
           // 6-COLOR COSMIC LIGHTNING & BEAM EXPLOSION (Frame 03!)
           tl.phase = SCENE_PHASES.EXPLOSION;
@@ -320,7 +302,10 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
           const expAge = postRelease - SLOW_MO_DURATION - SNAP_DURATION;
           const p = clamp01(expAge / EXPLOSION_DURATION);
           tl.explosionProgress = easeOutCubic(p);
-          tl.flashOpacity = Math.max(0, 0.22 * (1 - p * 1.5)) + (p > 0.82 ? ((p - 0.82) / 0.18) * 0.35 : 0);
+          tl.flashOpacity =
+            (Math.max(0, 0.22 * (1 - p * 1.5)) +
+              (p > 0.82 ? ((p - 0.82) / 0.18) * 0.35 : 0)) *
+            flashScale;
         } else {
           // REVEAL DASHBOARD
           tl.phase = SCENE_PHASES.REVEAL_DASHBOARD;
@@ -331,7 +316,7 @@ export function useSnapTimeline({ isSyncReady, reducedMotion = false, onComplete
           const revAge = postRelease - SLOW_MO_DURATION - SNAP_DURATION - EXPLOSION_DURATION;
           const p = clamp01(revAge / REVEAL_DASHBOARD_DURATION);
           tl.revealDashboardProgress = p;
-          tl.flashOpacity = Math.max(0, 0.35 * (1 - p * 1.6));
+          tl.flashOpacity = Math.max(0, 0.35 * (1 - p * 1.6)) * flashScale;
           tl.fadeOutOpacity = 1 - easeInOutCubic(p);
           tl.letterboxProgress = 1 - easeOutCubic(p);
           if (p >= 1) {

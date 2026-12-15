@@ -70,8 +70,8 @@ export default defineConfig(({ mode }) => {
         codeSplitting: {
           groups: [
             {
-              name: 'cinematic-vendor',
-              test: /node_modules[\\/](gsap)/,
+              name: 'three-cinematic',
+              test: /node_modules[\\/](three|@react-three|gsap)/,
               entriesAware: true,
               minSize: 20 * 1024,
               priority: 15,
