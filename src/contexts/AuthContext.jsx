@@ -58,6 +58,7 @@ export const AuthProvider = ({ children }) => {
   const [rememberMe, setRememberMeState] = useState(() => getRememberMe());
   const [authError, setAuthError] = useState(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [interactiveLoginCount, setInteractiveLoginCount] = useState(0);
   const pendingTokenRequestRef = useRef(null);
   const tokenClientRef = useRef(null);
   const onTokenSuccessRef = useRef(null);
@@ -329,6 +330,9 @@ export const AuthProvider = ({ children }) => {
           setAccessToken(token);
           saveToken(token, tokenResponse.expires_in);
           setIsLoggedIn(true);
+          if (!wasSilentRefresh) {
+            setInteractiveLoginCount((c) => c + 1);
+          }
           if (onTokenSuccessRef.current) onTokenSuccessRef.current(token);
         },
         (err) => {
@@ -436,6 +440,7 @@ export const AuthProvider = ({ children }) => {
     accessToken, isLoggedIn, isCachedSession, profile, rememberedAccount,
     rememberMe, handleRememberMeChange,
     authError, clearAuthError, isAuthReady: Boolean(tokenClient), isLoggingIn,
+    interactiveLoginCount,
     login, logout, expireSession,
     handleProfileSave, updateProfileFromGoogle, initClient,
     handleSilentRefresh
@@ -443,6 +448,7 @@ export const AuthProvider = ({ children }) => {
     accessToken, isLoggedIn, isCachedSession, profile, rememberedAccount,
     rememberMe, handleRememberMeChange,
     authError, clearAuthError, tokenClient, isLoggingIn,
+    interactiveLoginCount,
     login, logout, expireSession,
     handleProfileSave, updateProfileFromGoogle, initClient,
     handleSilentRefresh

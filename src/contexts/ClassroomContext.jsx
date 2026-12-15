@@ -28,7 +28,10 @@ import { useToast } from '../hooks/useToast';
 export const ClassroomContext = createContext(null);
 
 export const ClassroomProvider = ({ children }) => {
-  const { accessToken, isLoggedIn, isCachedSession, rememberedAccount, updateProfileFromGoogle, expireSession } = useAuth();
+  const {
+    accessToken, isLoggedIn, isCachedSession, rememberedAccount,
+    interactiveLoginCount = 0, updateProfileFromGoogle, expireSession
+  } = useAuth();
   const hasWorkspaceSession = Boolean(isLoggedIn || isCachedSession || rememberedAccount?.email);
   const { lang, setLang, reloadSettings } = useSettings();
   const { addToast } = useToast();
@@ -44,6 +47,9 @@ export const ClassroomProvider = ({ children }) => {
   
   const [syncState, setSyncState] = useState('idle');
   const [isClassroomFetching, setIsClassroomFetching] = useState(false);
+  const [syncCompletedSeq, setSyncCompletedSeq] = useState(0);
+  const [syncedForLoginCount, setSyncedForLoginCount] = useState(0);
+  const interactiveLoginCountRef = useRef(interactiveLoginCount);
   const autoSyncedRef = useRef(false);
   const activeSyncRef = useRef(null);
   const syncRunIdRef = useRef(0);
@@ -57,6 +63,10 @@ export const ClassroomProvider = ({ children }) => {
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
+
+  useEffect(() => {
+    interactiveLoginCountRef.current = interactiveLoginCount;
+  }, [interactiveLoginCount]);
 
   useEffect(() => {
     assignmentsRef.current = assignments;
@@ -455,7 +465,11 @@ export const ClassroomProvider = ({ children }) => {
       }
       if (activeSyncRef.current?.id === runId) {
         activeSyncRef.current = null;
-        setIsClassroomFetching(false);
+        if (!isSilentSync) {
+          setIsClassroomFetching(false);
+          setSyncCompletedSeq((s) => s + 1);
+          setSyncedForLoginCount(interactiveLoginCountRef.current);
+        }
       }
     }
   }, [accessToken, setLang, updateProfileFromGoogle, loadLocalData, reloadSettings, expireSession, addToast]);
@@ -855,13 +869,13 @@ export const ClassroomProvider = ({ children }) => {
   }, [isLoggedIn, accessToken, syncClassroom]);
 
   const value = React.useMemo(() => ({
-    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, topics, courseNotes,
+    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, syncCompletedSeq, syncedForLoginCount, topics, courseNotes,
     syncClassroom, syncCourses, handleStatusChange, handleNotesChange, handleDueDateChange, handleAddAssignment,
     handleUpdateAssignment, handleDeleteAssignment, handleDeleteScheduleEntry, handleSaveScheduleEntry,
     handleClearSchedule, handleSaveAcademicData, handleImportRegData, requestExtensionSync,
     handleTrackAsAssignment, handleUntrackAssignment, handleAddCourseNote, handleUpdateCourseNote, handleDeleteCourseNote, resetData
   }), [
-    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, topics, courseNotes,
+    assignments, courses, resources, schedule, academicData, extensionStatus, isSyncing, lastSyncTime, syncState, syncCompletedSeq, syncedForLoginCount, topics, courseNotes,
     syncClassroom, syncCourses, handleStatusChange, handleNotesChange, handleDueDateChange, handleAddAssignment,
     handleUpdateAssignment, handleDeleteAssignment, handleDeleteScheduleEntry, handleSaveScheduleEntry,
     handleClearSchedule, handleSaveAcademicData, handleImportRegData, requestExtensionSync,
