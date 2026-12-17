@@ -609,6 +609,7 @@ export const resetDatabase = (email) => {
     StorageRepository.remove(DELETED_IDS_KEY, userEmail);
     StorageRepository.remove(PREF_HLC_KEY, userEmail);
     StorageRepository.remove(`classroom_hub_calendar_event_map_${userEmail}`);
+    StorageRepository.remove(`classroom_hub_calendar_reminder_overrides_${userEmail}`);
     StorageRepository.remove(`classroom_hub_settings_last_updated_${userEmail}`);
     StorageRepository.remove(`classroom_hub_drive_dirty_${userEmail}`);
     StorageRepository.remove(`classroom_hub_sync_outbox_${userEmail}`);
