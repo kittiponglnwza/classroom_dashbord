@@ -93,10 +93,15 @@ export default function CinematicIntro({
   // On Windows 10/11 PCs with OS window animations disabled, Chromium sets prefers-reduced-motion=true,
   // which previously hid the 3D Gauntlet on PC while showing it on iPad.
   const shouldRender3D = webglAvailable && !webglFailed;
+  const [assetReady, setAssetReady] = useState(() => !shouldRender3D);
+
+  const handleAssetReady = useCallback(() => {
+    setAssetReady(true);
+  }, []);
 
   const { phase, isWaitingForSync, timelineRef, skip } = useSnapTimeline({
     isSyncReady,
-    isAssetReady: true,
+    isAssetReady: !shouldRender3D || assetReady,
     reducedMotion: reducedMotion && mode !== 'preview',
     onComplete,
   });
@@ -152,7 +157,11 @@ export default function CinematicIntro({
       {shouldRender3D ? (
         <CanvasErrorBoundary onFailure={handleWebGLFailure}>
           <div data-testid="gauntlet-3d-stage" className="h-full w-full">
-            <GauntletScene timelineRef={timelineRef} onWebGLFailure={handleWebGLFailure} />
+            <GauntletScene
+              timelineRef={timelineRef}
+              onAssetReady={handleAssetReady}
+              onWebGLFailure={handleWebGLFailure}
+            />
           </div>
         </CanvasErrorBoundary>
       ) : (

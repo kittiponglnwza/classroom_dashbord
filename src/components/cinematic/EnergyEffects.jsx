@@ -39,6 +39,25 @@ function createGlowTexture() {
   return tex;
 }
 
+function createNebulaBackdropTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(190, 28, 56, 0.52)');
+    grad.addColorStop(0.42, 'rgba(128, 42, 168, 0.26)');
+    grad.addColorStop(0.75, 'rgba(234, 185, 73, 0.1)');
+    grad.addColorStop(1, 'rgba(7, 7, 12, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = false }) {
   const dustCount = isMobile ? 75 : 180;
   const chargeCount = isMobile ? 48 : 110;
@@ -49,6 +68,7 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
   const burstPointsRef = useRef(null);
   const coreMeshRef = useRef(null);
   const auraSpriteRef = useRef(null);
+  const nebulaSpriteRef = useRef(null);
   const ringARef = useRef(null);
   const ringBRef = useRef(null);
   const slowMoRingRef = useRef(null);
@@ -57,16 +77,17 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
   const tipLightRef = useRef(null);
 
   const glowTexture = useMemo(() => createGlowTexture(), []);
+  const nebulaTexture = useMemo(() => createNebulaBackdropTexture(), []);
 
   const dustMeta = useMemo(() => {
     const rand = createSeededRandom(1337);
     const positions = new Float32Array(dustCount * 3);
     const speeds = new Float32Array(dustCount);
     for (let i = 0; i < dustCount; i += 1) {
-      positions[i * 3] = (rand() - 0.5) * 4.6;
-      positions[i * 3 + 1] = (rand() - 0.5) * 3.8;
-      positions[i * 3 + 2] = (rand() - 0.3) * 3.2;
-      speeds[i] = 0.14 + rand() * 0.28;
+      positions[i * 3] = (rand() - 0.5) * 2.8;
+      positions[i * 3 + 1] = (rand() - 0.35) * 2.2;
+      positions[i * 3 + 2] = (rand() - 0.3) * 1.8;
+      speeds[i] = 0.09 + rand() * 0.18;
     }
     return { positions, speeds };
   }, [dustCount]);
@@ -80,8 +101,8 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
     const offsets = new Float32Array(chargeCount);
     for (let i = 0; i < chargeCount; i += 1) {
       angles[i] = rand() * Math.PI * 2;
-      radii[i] = 0.16 + rand() * 0.64;
-      offsets[i] = (rand() - 0.5) * 0.45;
+      radii[i] = 0.08 + rand() * 0.42;
+      offsets[i] = (rand() - 0.5) * 0.26;
       const col = COSMIC_COLORS[i % COSMIC_COLORS.length];
       colors[i * 3] = col[0];
       colors[i * 3 + 1] = col[1];
@@ -98,10 +119,10 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
     for (let i = 0; i < burstCount; i += 1) {
       const theta = rand() * Math.PI * 2;
       const phi = Math.acos(2 * rand() - 1);
-      const speed = 2.8 + rand() * 5.6;
+      const speed = 1.9 + rand() * 3.8;
       velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
       velocities[i * 3 + 1] = Math.sin(phi) * Math.sin(theta) * speed;
-      velocities[i * 3 + 2] = Math.abs(Math.cos(phi)) * speed * 0.85 + 0.65;
+      velocities[i * 3 + 2] = Math.abs(Math.cos(phi)) * speed * 0.75 + 0.4;
       const col = i % 3 === 0 ? COSMIC_COLORS[0] : COSMIC_COLORS[i % COSMIC_COLORS.length];
       colors[i * 3] = col[0];
       colors[i * 3 + 1] = col[1];
@@ -131,8 +152,9 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
   useEffect(() => {
     return () => {
       glowTexture.dispose();
+      nebulaTexture.dispose();
     };
-  }, [glowTexture]);
+  }, [glowTexture, nebulaTexture]);
 
   useFrame((_, delta) => {
     const tl = timelineRef.current;
@@ -141,15 +163,15 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
     const scaledDelta = delta * tl.timeScale;
     const meta = metaRef.current;
 
-    // 1. Ambient floating golden dust (visibly freezes into 0.10x bullet-time during SLOW_MO!)
+    // 1. Ambient floating golden dust (visibly freezes into 0.10x bullet-time during SLOW_MO)
     if (dustPointsRef.current) {
       const dustPosAttr = dustPointsRef.current.geometry.getAttribute('position');
       const arr = dustPosAttr.array;
       for (let i = 0; i < dustCount; i += 1) {
         let y = arr[i * 3 + 1] + meta.dustSpeeds[i] * scaledDelta;
-        if (y > 1.8) y = -1.8;
+        if (y > 1.2) y = -0.9;
         arr[i * 3 + 1] = y;
-        arr[i * 3] += Math.sin(simT * 0.9 + i) * 0.0008 * tl.timeScale;
+        arr[i * 3] += Math.sin(simT * 0.9 + i) * 0.0005 * tl.timeScale;
       }
       dustPosAttr.needsUpdate = true;
       dustPointsRef.current.material.opacity =
@@ -172,24 +194,30 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
             ? 1 - tl.snapProgress * 0.75
             : 0;
 
-    if (coreMeshRef.current) {
-      coreMeshRef.current.position.copy(contact);
-      const coreScale =
-        0.025 + chargeIntensity * 0.088 + Math.sin(simT * 24) * 0.008 * chargeIntensity;
-      coreMeshRef.current.scale.setScalar(coreScale);
-      coreMeshRef.current.material.opacity = chargeIntensity * 0.95;
+    if (nebulaSpriteRef.current) {
+      nebulaSpriteRef.current.material.opacity = tl.snapped
+        ? Math.max(0.18, 0.75 - tl.explosionProgress * 0.4)
+        : 0.34 + chargeIntensity * 0.36;
     }
 
-    // Soft additive bloom sprite (delivers crisp stylized glow without WebGL postprocessing bugs!)
+    if (coreMeshRef.current) {
+      coreMeshRef.current.position.copy(contact);
+      // Pinpoint spark (max ~1.6cm) so fingers & 6 stones remain crisp and unobstructed
+      const coreScale =
+        0.005 + chargeIntensity * 0.01 + Math.sin(simT * 24) * 0.0015 * chargeIntensity;
+      coreMeshRef.current.scale.setScalar(coreScale);
+      coreMeshRef.current.material.opacity = chargeIntensity * 0.8;
+    }
+
     if (auraSpriteRef.current) {
       auraSpriteRef.current.position.copy(contact);
       const spriteScale = tl.snapped
-        ? 0.65 + tl.snapProgress * 1.15 - tl.explosionProgress * 0.7
-        : 0.15 + chargeIntensity * 0.72;
-      auraSpriteRef.current.scale.setScalar(Math.max(0.05, spriteScale));
+        ? 0.45 + tl.snapProgress * 0.65 - tl.explosionProgress * 0.45
+        : 0.05 + chargeIntensity * 0.22;
+      auraSpriteRef.current.scale.setScalar(Math.max(0.03, spriteScale));
       auraSpriteRef.current.material.opacity = tl.snapped
-        ? Math.max(0, (1 - tl.explosionProgress) * 0.92)
-        : chargeIntensity * 0.85;
+        ? Math.max(0, (1 - tl.explosionProgress) * 0.88)
+        : chargeIntensity * 0.38;
     }
 
     if (ringARef.current && ringBRef.current) {
@@ -198,11 +226,11 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
       ringARef.current.rotation.set(simT * 3.4, simT * 2.1, 0.4);
       ringBRef.current.rotation.set(-simT * 2.6, simT * 3.9, -0.5);
       const tighten = tl.phase === SCENE_PHASES.SLOW_MO ? 1 - tl.slowMoProgress * 0.45 : 1;
-      const ringScale = (0.13 + chargeIntensity * 0.26) * tighten;
+      const ringScale = (0.038 + chargeIntensity * 0.068) * tighten;
       ringARef.current.scale.setScalar(ringScale);
-      ringBRef.current.scale.setScalar(ringScale * 0.76);
-      ringARef.current.material.opacity = chargeIntensity * 0.82;
-      ringBRef.current.material.opacity = chargeIntensity * 0.72;
+      ringBRef.current.scale.setScalar(ringScale * 0.78);
+      ringARef.current.material.opacity = chargeIntensity * 0.52;
+      ringBRef.current.material.opacity = chargeIntensity * 0.46;
     }
 
     // Bullet-Time Contracting Singularity Ring during SLOW_MO
@@ -210,7 +238,7 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
       slowMoRingRef.current.position.copy(contact);
       if (tl.phase === SCENE_PHASES.SLOW_MO) {
         const p = tl.slowMoProgress;
-        slowMoRingRef.current.scale.setScalar(Math.max(0.03, 0.62 * (1 - p * 0.9)));
+        slowMoRingRef.current.scale.setScalar(Math.max(0.02, 0.38 * (1 - p * 0.9)));
         slowMoRingRef.current.material.opacity = Math.sin(p * Math.PI) * 0.95;
       } else {
         slowMoRingRef.current.material.opacity = 0;
@@ -224,8 +252,8 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
       if (chargeIntensity > 0.01 && isChargingOrSlowMo) {
         const pullIn =
           tl.phase === SCENE_PHASES.SLOW_MO
-            ? 0.22 * (1 - tl.slowMoProgress * 0.8)
-            : 1.15 - chargeIntensity * 0.82;
+            ? 0.18 * (1 - tl.slowMoProgress * 0.8)
+            : 1.0 - chargeIntensity * 0.76;
         for (let i = 0; i < chargeCount; i += 1) {
           const angle = meta.chargeAngles[i] + simT * (2.6 + chargeIntensity * 4.8);
           const radius = meta.chargeRadii[i] * pullIn;
@@ -248,15 +276,15 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
       if (tl.phase === SCENE_PHASES.LOADING) {
         lightPower = 0.6;
       } else if (tl.phase === SCENE_PHASES.REVEAL) {
-        lightPower = 0.8 + tl.revealProgress * 2.4;
+        lightPower = 0.8 + tl.revealProgress * 2.0;
       } else if (tl.phase === SCENE_PHASES.CHARGING) {
-        lightPower = 3.2 + tl.chargeProgress * 18.0;
+        lightPower = 2.8 + tl.chargeProgress * 12.0;
       } else if (tl.phase === SCENE_PHASES.SLOW_MO) {
-        lightPower = 21.0 + tl.slowMoProgress * 12.0;
+        lightPower = 14.8 + tl.slowMoProgress * 8.0;
       } else if (tl.phase === SCENE_PHASES.SNAP) {
-        lightPower = 55.0 * (1 - tl.snapProgress * 0.3);
+        lightPower = 38.0 * (1 - tl.snapProgress * 0.3);
       } else {
-        lightPower = 38.0 * Math.max(0.05, 1 - tl.explosionProgress);
+        lightPower = 26.0 * Math.max(0.05, 1 - tl.explosionProgress);
       }
       tipLightRef.current.intensity = lightPower;
     }
@@ -268,8 +296,8 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
       shockwaveARef.current.position.copy(contact);
       shockwaveBRef.current.position.copy(contact);
       if (tl.snapped && expP < 0.99) {
-        shockwaveARef.current.scale.setScalar(0.08 + expP * 4.8);
-        shockwaveBRef.current.scale.setScalar(0.05 + Math.max(0, expP - 0.08) * 3.9);
+        shockwaveARef.current.scale.setScalar(0.05 + expP * 3.1);
+        shockwaveBRef.current.scale.setScalar(0.03 + Math.max(0, expP - 0.08) * 2.5);
         shockwaveARef.current.material.opacity = Math.max(0, (1 - expP) * 0.95);
         shockwaveBRef.current.material.opacity = Math.max(0, (1 - expP) * 0.78);
       } else {
@@ -282,7 +310,7 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
       const burstAttr = burstPointsRef.current.geometry.getAttribute('position');
       const arr = burstAttr.array;
       if (tl.snapped) {
-        const burstAge = tl.snapProgress * 0.16 + tl.explosionProgress * 0.95;
+        const burstAge = tl.snapProgress * 0.14 + tl.explosionProgress * 0.85;
         for (let i = 0; i < burstCount; i += 1) {
           arr[i * 3] = contact.x + meta.burstVelocities[i * 3] * burstAge;
           arr[i * 3 + 1] = contact.y + meta.burstVelocities[i * 3 + 1] * burstAge;
@@ -301,7 +329,18 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
 
   return (
     <group>
-      <pointLight ref={tipLightRef} color="#ffd269" intensity={0.6} distance={8} decay={2} />
+      <pointLight ref={tipLightRef} color="#ffd269" intensity={0.6} distance={6} decay={2} />
+
+      {/* Atmospheric Deep Crimson-Violet Cosmic Nebula Backdrop */}
+      <sprite ref={nebulaSpriteRef} position={[0.04, 0.22, -1.1]} scale={[3.4, 2.5, 1]}>
+        <spriteMaterial
+          map={nebulaTexture}
+          transparent
+          opacity={0.35}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </sprite>
 
       {/* Ambient Floating Golden Dust */}
       <points ref={dustPointsRef}>
@@ -309,7 +348,7 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
           <bufferAttribute attach="attributes-position" args={[dustMeta.positions, 3]} />
         </bufferGeometry>
         <pointsMaterial
-          size={0.05}
+          size={0.032}
           map={glowTexture}
           color="#ffd56b"
           transparent
@@ -331,11 +370,11 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
         />
       </sprite>
 
-      {/* Fingertip Energy Charge Core & Swirling Rings */}
+      {/* Fingertip Energy Charge Spark & Sleek Translucent Filaments */}
       <mesh ref={coreMeshRef}>
         <sphereGeometry args={[1, 20, 20]} />
         <meshBasicMaterial
-          color="#fff5cc"
+          color="#ffe89e"
           transparent
           opacity={0}
           blending={THREE.AdditiveBlending}
@@ -343,9 +382,9 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
         />
       </mesh>
       <mesh ref={ringARef}>
-        <torusGeometry args={[1, 0.034, 10, 48]} />
+        <torusGeometry args={[1, 0.009, 8, 56]} />
         <meshBasicMaterial
-          color="#ffd25a"
+          color="#f59e0b"
           transparent
           opacity={0}
           blending={THREE.AdditiveBlending}
@@ -354,9 +393,9 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
         />
       </mesh>
       <mesh ref={ringBRef}>
-        <torusGeometry args={[1, 0.026, 10, 48]} />
+        <torusGeometry args={[1, 0.008, 8, 56]} />
         <meshBasicMaterial
-          color="#c084fc"
+          color="#a855f7"
           transparent
           opacity={0}
           blending={THREE.AdditiveBlending}
@@ -385,7 +424,7 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
           <bufferAttribute attach="attributes-color" args={[chargeMeta.colors, 3]} />
         </bufferGeometry>
         <pointsMaterial
-          size={0.072}
+          size={0.045}
           map={glowTexture}
           vertexColors
           transparent
@@ -426,7 +465,7 @@ export default function EnergyEffects({ timelineRef, contactPosRef, isMobile = f
           <bufferAttribute attach="attributes-color" args={[burstMeta.colors, 3]} />
         </bufferGeometry>
         <pointsMaterial
-          size={0.12}
+          size={0.078}
           map={glowTexture}
           vertexColors
           transparent

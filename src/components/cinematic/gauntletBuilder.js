@@ -1,1029 +1,569 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinnedScene } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-export const GEM_DEFS = [
-  { name: 'power', hex: 0xc084fc, emissive: 0xa855f7, pos: [-0.39, 0.49, -0.17], scale: 0.058 },
-  { name: 'space', hex: 0x38bdf8, emissive: 0x0ea5e9, pos: [-0.17, 0.53, -0.17], scale: 0.06 },
-  { name: 'reality', hex: 0xfb7185, emissive: 0xf43f5e, pos: [0.06, 0.55, -0.17], scale: 0.062 },
-  { name: 'soul', hex: 0xfb923c, emissive: 0xf97316, pos: [0.29, 0.52, -0.17], scale: 0.06 },
-  { name: 'time', hex: 0x34d399, emissive: 0x10b981, pos: [0.43, -0.05, -0.06], scale: 0.06 },
-  { name: 'mind', hex: 0xfacc15, emissive: 0xeab308, pos: [-0.03, 0.1, -0.23], scale: 0.098 },
+export const CRIMSON_HERO_GLB_URL = '/models/crimson-hero.glb';
+
+export const COSMIC_GEM_COLORS = [
+  { name: 'Power', hex: 0xc084fc, emissive: 0xa855f7 }, // Thumb knuckle
+  { name: 'Space', hex: 0x38bdf8, emissive: 0x0ea5e9 }, // Index knuckle
+  { name: 'Reality', hex: 0xfb7185, emissive: 0xe11d48 }, // Middle knuckle
+  { name: 'Soul', hex: 0xfb923c, emissive: 0xea580c }, // Ring knuckle
+  { name: 'Time', hex: 0x34d399, emissive: 0x10b981 }, // Pinky knuckle
+  { name: 'Mind', hex: 0xfacc15, emissive: 0xf59e0b }, // Central dorsum
 ];
 
-// Full-body upper-torso + right-arm + articulated 5-finger snap poses
+/**
+ * Standing Mixamo bone poses (radians, XYZ Euler; ZYX on RightForeArm) calibrated so:
+ * - Hero stands heroically angled right (`model.x = 0.24`, Head at `x ~ +0.25`) while raised
+ *   Golden Gauntlet sits cleanly on the left (`Hand at x ~ -0.11`, >= 0.34m separation).
+ * - Dorsal back of `RightHand` faces ~97% straight toward camera (`DorsumNormal.z ~ +0.97`)
+ *   so ALL 6 glowing cosmic stones and golden knuckles are clearly visible!
+ * - Thumb_Tip and Middle_Tip press pad-to-pad (< 0.02m) in `charge`, then snap apart cleanly.
+ */
 export const GAUNTLET_POSES = {
   open: {
-    torsoRot: [0.03, -0.2, 0.0],
-    headRot: [0.1, 0.14, -0.02],
-    rightShoulder: [-0.36, 0.12, -0.4],
-    rightElbow: [0.84, -0.18, 0.12],
-    leftShoulder: [0.16, -0.1, 0.26],
-    wrist: [0.08, -0.28, 0.05],
-    thumbBase: [0.3, 0.12, 0.08],
-    thumbProx: [0.12, 0.0, 0.08],
-    thumbDist: [0.12, 0.0, 0.08],
-    indexProx: [0.16, 0.0, -0.05],
-    indexMid: [0.22, 0.0, 0.0],
-    indexDist: [0.15, 0.0, 0.0],
-    middleProx: [0.2, 0.0, 0.0],
-    middleMid: [0.28, 0.0, 0.0],
-    middleDist: [0.18, 0.0, 0.0],
-    ringProx: [0.95, 0.0, 0.0],
-    ringMid: [1.1, 0.0, 0.0],
-    ringDist: [0.78, 0.0, 0.0],
-    pinkyProx: [1.05, 0.0, 0.0],
-    pinkyMid: [1.18, 0.0, 0.0],
-    pinkyDist: [0.82, 0.0, 0.0],
+    hips: [0.02, -0.2, 0.0],
+    spine: [0.02, 0.03, 0.0],
+    spine1: [0.02, 0.04, 0.0],
+    spine2: [0.02, 0.05, -0.02],
+    neck: [-0.04, 0.05, 0.0],
+    head: [0.04, 0.08, 0.0],
+    leftShoulder: [0.06, -0.14, -0.14],
+    leftArm: [0.16, -0.12, -1.16],
+    leftForeArm: [0.0, -0.44, 0.0],
+    leftHand: [0.04, -0.06, -0.1],
+    leftFingerCurl: 0.42,
+    rightShoulder: [0.05, 0.04, 0.08],
+    rightArm: [-0.68, -0.02, 0.94],
+    rightForeArm: [-0.95, 1.24, 0.0],
+    rightHand: [-0.82, -0.08, 0.12],
+    thumb1: [-0.28, -0.34, -0.12],
+    thumb2: [0.1, -0.2, -0.18],
+    thumb3: [0.04, -0.12, -0.18],
+    index1: [0.0, 0.02, 0.2],
+    index2: [0.0, 0.0, 0.25],
+    index3: [0.0, 0.0, 0.16],
+    middle1: [0.0, 0.0, 0.24],
+    middle2: [0.0, 0.0, 0.3],
+    middle3: [0.0, 0.0, 0.2],
+    ring1: [0.0, -0.02, 0.4],
+    ring2: [0.0, 0.0, 0.54],
+    ring3: [0.0, 0.0, 0.4],
+    pinky1: [0.0, -0.04, 0.5],
+    pinky2: [0.0, 0.0, 0.62],
+    pinky3: [0.0, 0.0, 0.45],
   },
   reveal: {
-    torsoRot: [0.02, -0.24, 0.0],
-    headRot: [0.05, 0.24, -0.03],
-    rightShoulder: [-0.52, 0.16, -0.36],
-    rightElbow: [0.98, -0.22, 0.12],
-    leftShoulder: [0.14, -0.12, 0.28],
-    wrist: [0.05, -0.22, 0.03],
-    thumbBase: [0.42, 0.18, 0.26],
-    thumbProx: [0.18, 0.02, 0.14],
-    thumbDist: [0.18, 0.01, 0.11],
-    indexProx: [0.17, 0.0, -0.08],
-    indexMid: [0.24, 0.0, 0.0],
-    indexDist: [0.16, 0.0, 0.0],
-    middleProx: [0.72, 0.0, -0.03],
-    middleMid: [0.68, 0.0, 0.0],
-    middleDist: [0.4, 0.0, 0.0],
-    ringProx: [1.2, 0.0, 0.0],
-    ringMid: [1.34, 0.0, 0.0],
-    ringDist: [0.92, 0.0, 0.0],
-    pinkyProx: [1.28, 0.0, 0.0],
-    pinkyMid: [1.38, 0.0, 0.0],
-    pinkyDist: [0.96, 0.0, 0.0],
+    hips: [0.02, -0.22, 0.0],
+    spine: [0.02, 0.04, 0.0],
+    spine1: [0.02, 0.05, 0.0],
+    spine2: [0.02, 0.06, -0.02],
+    neck: [-0.04, 0.05, 0.0],
+    head: [0.03, 0.06, 0.0],
+    leftShoulder: [0.06, -0.16, -0.14],
+    leftArm: [0.18, -0.14, -1.18],
+    leftForeArm: [0.0, -0.48, 0.0],
+    leftHand: [0.04, -0.06, -0.12],
+    leftFingerCurl: 0.48,
+    rightShoulder: [0.04, 0.04, 0.06],
+    rightArm: [-0.9, -0.02, 0.88],
+    rightForeArm: [-1.3, 1.64, 0.0],
+    rightHand: [-1.1, -0.14, 0.2],
+    thumb1: [-0.4, -0.46, -0.14],
+    thumb2: [0.14, -0.22, -0.18],
+    thumb3: [0.04, -0.16, -0.18],
+    index1: [0.0, 0.03, 0.14],
+    index2: [0.0, 0.0, 0.2],
+    index3: [0.0, 0.0, 0.14],
+    middle1: [0.0, 0.0, 0.28],
+    middle2: [0.0, 0.0, 0.5],
+    middle3: [0.0, 0.0, 0.34],
+    ring1: [0.0, -0.03, 0.68],
+    ring2: [0.0, 0.0, 0.88],
+    ring3: [0.0, 0.0, 0.64],
+    pinky1: [0.0, -0.05, 0.78],
+    pinky2: [0.0, 0.0, 0.96],
+    pinky3: [0.0, 0.0, 0.72],
   },
   charge: {
-    torsoRot: [0.0, -0.26, 0.01],
-    headRot: [0.03, 0.22, -0.02],
-    rightShoulder: [-0.56, 0.18, -0.34],
-    rightElbow: [1.02, -0.24, 0.12],
-    leftShoulder: [0.12, -0.14, 0.3],
-    wrist: [0.04, -0.22, 0.02],
-    thumbBase: [0.47, 0.22, 0.36],
-    thumbProx: [0.22, 0.04, 0.14],
-    thumbDist: [0.18, 0.02, 0.1],
-    indexProx: [0.14, 0.0, -0.12],
-    indexMid: [0.22, 0.0, 0.0],
-    indexDist: [0.14, 0.0, 0.0],
-    middleProx: [1.14, 0.0, -0.05],
-    middleMid: [1.0, 0.0, 0.0],
-    middleDist: [0.58, 0.0, 0.0],
-    ringProx: [1.34, 0.0, 0.0],
-    ringMid: [1.44, 0.0, 0.0],
-    ringDist: [1.0, 0.0, 0.0],
-    pinkyProx: [1.4, 0.0, 0.0],
-    pinkyMid: [1.48, 0.0, 0.0],
-    pinkyDist: [1.02, 0.0, 0.0],
+    hips: [0.02, -0.22, 0.0],
+    spine: [0.02, 0.04, 0.0],
+    spine1: [0.02, 0.06, 0.0],
+    spine2: [0.02, 0.08, -0.02],
+    neck: [-0.04, 0.06, 0.0],
+    head: [0.02, 0.05, -0.01],
+    leftShoulder: [0.06, -0.16, -0.14],
+    leftArm: [0.18, -0.16, -1.2],
+    leftForeArm: [0.0, -0.52, 0.0],
+    leftHand: [0.06, -0.06, -0.15],
+    leftFingerCurl: 0.58,
+    rightShoulder: [0.04, 0.04, 0.06],
+    rightArm: [-0.96, -0.02, 0.86],
+    rightForeArm: [-1.35, 1.72, 0.0],
+    rightHand: [-1.15, -0.15, 0.25],
+    thumb1: [-0.65, -0.8, -0.15],
+    thumb2: [0.15, -0.25, -0.2],
+    thumb3: [0.05, -0.25, -0.2],
+    index1: [0.0, 0.04, 0.1],
+    index2: [0.0, 0.0, 0.16],
+    index3: [0.0, 0.0, 0.1],
+    middle1: [0.0, 0.0, 0.45],
+    middle2: [0.0, 0.0, 1.05],
+    middle3: [0.0, 0.0, 0.58],
+    ring1: [0.0, -0.04, 1.04],
+    ring2: [0.0, 0.0, 1.2],
+    ring3: [0.0, 0.0, 0.86],
+    pinky1: [0.0, -0.06, 1.12],
+    pinky2: [0.0, 0.0, 1.26],
+    pinky3: [0.0, 0.0, 0.92],
   },
   snap: {
-    torsoRot: [-0.04, -0.2, -0.02],
-    headRot: [-0.02, 0.12, 0.02],
-    rightShoulder: [-0.48, 0.14, -0.4],
-    rightElbow: [0.9, -0.16, 0.08],
-    leftShoulder: [0.18, -0.16, 0.34],
-    wrist: [-0.15, -0.32, -0.06],
-    thumbBase: [0.26, 0.06, -0.22],
-    thumbProx: [0.08, 0.0, -0.06],
-    thumbDist: [0.1, 0.0, -0.05],
-    indexProx: [0.08, 0.0, -0.14],
-    indexMid: [0.14, 0.0, 0.0],
-    indexDist: [0.1, 0.0, 0.0],
-    middleProx: [1.78, 0.0, 0.0],
-    middleMid: [1.7, 0.0, 0.0],
-    middleDist: [1.1, 0.0, 0.0],
-    ringProx: [1.44, 0.0, 0.0],
-    ringMid: [1.5, 0.0, 0.0],
-    ringDist: [1.05, 0.0, 0.0],
-    pinkyProx: [1.48, 0.0, 0.0],
-    pinkyMid: [1.52, 0.0, 0.0],
-    pinkyDist: [1.06, 0.0, 0.0],
+    hips: [0.01, -0.2, 0.0],
+    spine: [0.0, 0.03, 0.0],
+    spine1: [0.01, 0.04, 0.0],
+    spine2: [-0.02, 0.02, -0.03],
+    neck: [-0.05, 0.04, 0.0],
+    head: [-0.04, 0.03, 0.02],
+    leftShoulder: [0.06, -0.16, -0.14],
+    leftArm: [0.22, -0.18, -1.14],
+    leftForeArm: [0.0, -0.58, 0.0],
+    leftHand: [0.06, -0.06, -0.14],
+    leftFingerCurl: 0.62,
+    rightShoulder: [0.03, 0.02, 0.02],
+    rightArm: [-1.02, -0.05, 0.78],
+    rightForeArm: [-1.38, 1.56, 0.0],
+    rightHand: [-1.22, -0.22, 0.12],
+    thumb1: [-0.14, -0.18, -0.24],
+    thumb2: [0.06, -0.12, -0.18],
+    thumb3: [0.02, -0.05, -0.14],
+    index1: [0.0, 0.05, 0.08],
+    index2: [0.0, 0.0, 0.12],
+    index3: [0.0, 0.0, 0.08],
+    middle1: [0.0, 0.0, 1.38],
+    middle2: [0.0, 0.0, 1.48],
+    middle3: [0.0, 0.0, 1.15],
+    ring1: [0.0, -0.04, 1.28],
+    ring2: [0.0, 0.0, 1.38],
+    ring3: [0.0, 0.0, 1.05],
+    pinky1: [0.0, -0.06, 1.34],
+    pinky2: [0.0, 0.0, 1.42],
+    pinky3: [0.0, 0.0, 1.08],
   },
 };
 
+let cachedHeroPromise = null;
+
 /**
- * Builds a Stylized Cel-Shaded 3D Armored Hero (Helmet + Glowing Visor + Chest Reactor +
- * Pauldrons + Left Arm + Articulated Right Arm + 6-Gem Crimson-Gold Gauntlet) standing and
- * snapping his fingers. 100% original stylized cartoon-mech geometry, built in memory in 0ms.
+ * Loads and caches the sculpted Crimson-Gold Hero GLB template once per session.
  */
-export function createStylizedGauntlet() {
-  const geometries = [];
-  const materials = [];
-
-  const trackGeom = (g) => {
-    geometries.push(g);
-    return g;
-  };
-  const trackMat = (m) => {
-    materials.push(m);
-    return m;
-  };
-
-  const matCrimson = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      name: 'mat_crimson',
-      color: new THREE.Color(0xb31424),
-      metalness: 0.76,
-      roughness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.14,
-    })
-  );
-
-  const matGold = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      name: 'mat_gold',
-      color: new THREE.Color(0xf4c44e),
-      metalness: 0.86,
-      roughness: 0.2,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.14,
-    })
-  );
-
-  const matTitanium = trackMat(
-    new THREE.MeshStandardMaterial({
-      name: 'mat_titanium',
-      color: new THREE.Color(0x1b202e),
-      metalness: 0.72,
-      roughness: 0.38,
-    })
-  );
-
-  const matEnergy = trackMat(
-    new THREE.MeshStandardMaterial({
-      name: 'mat_energy',
-      color: new THREE.Color(0xffe79e),
-      emissive: new THREE.Color(0xffb429),
-      emissiveIntensity: 1.8,
-      roughness: 0.18,
-      metalness: 0.1,
-    })
-  );
-
-  const matVisor = trackMat(
-    new THREE.MeshStandardMaterial({
-      name: 'mat_visor',
-      color: new THREE.Color(0xe0f7ff),
-      emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 3.2,
-      roughness: 0.1,
-      metalness: 0.1,
-    })
-  );
-
-  const matInkOutline = trackMat(
-    new THREE.MeshBasicMaterial({
-      name: 'mat_ink_outline',
-      color: new THREE.Color(0x08060c),
-      side: THREE.BackSide,
-    })
-  );
-
-  const gemMaterials = GEM_DEFS.map((gem) =>
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        name: `mat_gem_${gem.name}`,
-        color: new THREE.Color(gem.hex),
-        emissive: new THREE.Color(gem.emissive),
-        emissiveIntensity: 0.45,
-        roughness: 0.12,
-        metalness: 0.15,
-      })
-    )
-  );
-
-  const addCelMesh = (parent, geom, mat, outlineScale = 1.055) => {
-    trackGeom(geom);
-    const group = new THREE.Group();
-    group.add(new THREE.Mesh(geom, mat));
-    if (outlineScale > 1.0) {
-      const hull = new THREE.Mesh(geom, matInkOutline);
-      hull.scale.setScalar(outlineScale);
-      group.add(hull);
-    }
-    parent.add(group);
-    return group;
-  };
-
-  const createBeveledPlate = (points, depth, bevel, mat, outlineScale = 1.045) => {
-    const shape = new THREE.Shape();
-    points.forEach(([x, y], idx) => {
-      if (idx === 0) shape.moveTo(x, y);
-      else shape.lineTo(x, y);
+export function loadCrimsonHeroTemplate(url = CRIMSON_HERO_GLB_URL) {
+  if (!cachedHeroPromise) {
+    const loader = new GLTFLoader();
+    cachedHeroPromise = loader.loadAsync(url).catch((err) => {
+      cachedHeroPromise = null;
+      throw err;
     });
-    shape.closePath();
+  }
+  return cachedHeroPromise;
+}
 
-    const geom = trackGeom(
-      new THREE.ExtrudeGeometry(shape, {
-        depth,
-        bevelEnabled: true,
-        bevelThickness: bevel,
-        bevelSize: bevel,
-        bevelSegments: 3,
-        curveSegments: 10,
-      })
+export function resetCrimsonHeroCache() {
+  cachedHeroPromise = null;
+}
+
+function createArmorSurfaceMaterial() {
+  const mat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    metalness: 0.84,
+    roughness: 0.24,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.28,
+  });
+
+  // Add crisp stylized Anime/Marvel-Rivals Fresnel rim outline highlight
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `
+      float stylizedFresnel = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.4);
+      gl_FragColor.rgb += mix(vec3(0.92, 0.16, 0.25), vec3(1.0, 0.82, 0.36), 0.52) * stylizedFresnel * 0.28;
+      #include <dithering_fragment>
+      `
     );
-    geom.translate(0, 0, -depth / 2);
-
-    const holder = new THREE.Group();
-    holder.add(new THREE.Mesh(geom, mat));
-    if (outlineScale > 1.0) {
-      const hull = new THREE.Mesh(geom, matInkOutline);
-      hull.scale.set(outlineScale, outlineScale, outlineScale * 1.02);
-      holder.add(hull);
-    }
-    return holder;
   };
+  mat.customProgramCacheKey = () => 'crimson-gold-stylized-fresnel-v2';
+  return mat;
+}
 
-  const buildServoJoint = (radius, width) => {
-    const group = new THREE.Group();
-    const barrel = addCelMesh(
-      group,
-      new THREE.CylinderGeometry(radius, radius, width, 16),
-      matTitanium,
-      1.05
-    );
-    barrel.rotation.z = Math.PI / 2;
+function createJointsMaterial() {
+  // Matte dark tactical carbon weave so inner neck & waist joints look sleek, not glossy plastic
+  return new THREE.MeshStandardMaterial({
+    color: 0x0e111a,
+    metalness: 0.52,
+    roughness: 0.58,
+    envMapIntensity: 0.75,
+  });
+}
 
-    const capGeom = trackGeom(
-      new THREE.CylinderGeometry(radius * 1.14, radius * 1.14, width * 0.18, 16)
-    );
-    [-width * 0.44, width * 0.44].forEach((xOffset) => {
-      const cap = new THREE.Mesh(capGeom, matGold);
-      cap.rotation.z = Math.PI / 2;
-      cap.position.x = xOffset;
-      group.add(cap);
+function attachHelmetVisor(headBone, disposables) {
+  if (!headBone) return null;
+
+  // Saturated Electric Arc-Cyan so eye slits stay vivid sky-blue instead of clipping to white
+  const matVisor = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 1.5,
+    roughness: 0.14,
+    metalness: 0.15,
+  });
+  disposables.materials.push(matVisor);
+
+  // Sleek tapered glowing eye lenses seated cleanly along faceplate brow contour
+  const eyeGeo = new THREE.BoxGeometry(2.0, 0.44, 0.48);
+  disposables.geometries.push(eyeGeo);
+
+  const leftEye = new THREE.Mesh(eyeGeo, matVisor);
+  leftEye.name = 'Helmet_Visor_Left';
+  leftEye.position.set(1.88, 6.42, 13.78);
+  leftEye.rotation.set(0.06, 0.27, 0.14);
+
+  const rightEye = new THREE.Mesh(eyeGeo, matVisor);
+  rightEye.name = 'Helmet_Visor_Right';
+  rightEye.position.set(-1.88, 6.42, 13.78);
+  rightEye.rotation.set(0.06, -0.27, -0.14);
+
+  headBone.add(leftEye, rightEye);
+  return matVisor;
+}
+
+function attachChestAndTorsoArmor(spine2Bone, spine1Bone, disposables) {
+  const matArcCore = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 1.4,
+    roughness: 0.14,
+    metalness: 0.2,
+  });
+  disposables.materials.push(matArcCore);
+
+  if (spine2Bone) {
+    const chestGroup = new THREE.Group();
+    chestGroup.name = 'Chest_Reactor_Group';
+    // Measured Spine2 front sternum landmark: [0, 2.67, 13.18] in Armature cm units
+    chestGroup.position.set(0, 3.6, 13.08);
+    chestGroup.rotation.x = -0.14;
+
+    const matGunmetalHousing = new THREE.MeshStandardMaterial({
+      color: 0x181c28,
+      metalness: 0.78,
+      roughness: 0.34,
     });
-    return group;
-  };
-
-  const buildPhalanxSegment = (length, width, depth, options) => {
-    const { isDistal = false, primaryMat = matCrimson, trimMat = matGold } = options;
-    const group = new THREE.Group();
-
-    const capsuleRadius = Math.min(width, depth) * 0.38;
-    const capsuleLen = Math.max(0.05, length - capsuleRadius * 1.3);
-    const core = addCelMesh(
-      group,
-      new THREE.CapsuleGeometry(capsuleRadius, capsuleLen, 6, 14),
-      matTitanium,
-      1.05
-    );
-    core.position.y = length * 0.5;
-
-    const pw = width * 0.5;
-    const pl = length * (isDistal ? 0.44 : 0.41);
-    const shield = createBeveledPlate(
-      [
-        [-pw * 0.78, -pl],
-        [pw * 0.78, -pl],
-        [pw, -pl * 0.25],
-        [pw * 0.86, pl * 0.82],
-        [0, pl],
-        [-pw * 0.86, pl * 0.82],
-        [-pw, -pl * 0.25],
-      ],
-      depth * 0.36,
-      0.016,
-      primaryMat,
-      1.055
-    );
-    shield.position.set(0, length * 0.52, -depth * 0.22);
-    group.add(shield);
-
-    const band = addCelMesh(
-      group,
-      new THREE.CylinderGeometry(width * 0.48, width * 0.5, length * 0.22, 12),
-      trimMat,
-      1.05
-    );
-    band.scale.set(1, 1, depth / width);
-    band.position.set(0, length * 0.26, -depth * 0.03);
-
-    const pad = addCelMesh(
-      group,
-      new THREE.CapsuleGeometry(width * 0.32, Math.max(0.04, length * 0.34), 4, 10),
-      isDistal ? trimMat : matTitanium,
-      1.04
-    );
-    pad.scale.set(1.05, 1, 0.58);
-    pad.position.set(0, length * 0.54, depth * 0.22);
-
-    const seam = new THREE.Mesh(
-      trackGeom(new THREE.BoxGeometry(width * 0.14, length * 0.46, 0.03)),
-      matEnergy
-    );
-    seam.position.set(0, length * 0.54, -depth * 0.43);
-    group.add(seam);
-
-    if (isDistal) {
-      const tipDome = addCelMesh(
-        group,
-        new THREE.SphereGeometry(width * 0.45, 14, 12),
-        trimMat,
-        1.06
-      );
-      tipDome.scale.set(0.95, 1.15, 0.88);
-      tipDome.position.set(0, length * 0.86, 0.01);
-
-      const tipHalo = new THREE.Mesh(
-        trackGeom(new THREE.TorusGeometry(width * 0.38, 0.016, 10, 22)),
-        matEnergy
-      );
-      tipHalo.rotation.x = Math.PI / 2;
-      tipHalo.position.set(0, length * 0.74, 0.01);
-      group.add(tipHalo);
-    }
-
-    return group;
-  };
-
-  const buildFinger = (name, config) => {
-    const { basePos, baseRot, lengths, widths, depths, useCrimsonProximal = true } = config;
-
-    const base = new THREE.Group();
-    base.name = `${name}_Base`;
-    base.position.set(...basePos);
-    base.rotation.set(...baseRot);
-    base.add(buildServoJoint(widths[0] * 0.44, widths[0] * 1.12));
-
-    const proximal = new THREE.Group();
-    proximal.name = `${name}_Proximal`;
-    proximal.add(
-      buildPhalanxSegment(lengths[0], widths[0], depths[0], {
-        primaryMat: useCrimsonProximal ? matCrimson : matGold,
-        trimMat: matGold,
-      })
-    );
-    base.add(proximal);
-
-    let middle = null;
-    let lastJoint = proximal;
-    if (lengths.length === 3) {
-      middle = new THREE.Group();
-      middle.name = `${name}_Middle`;
-      middle.position.set(0, lengths[0], 0);
-      middle.add(buildServoJoint(widths[1] * 0.4, widths[1] * 1.06));
-      middle.add(
-        buildPhalanxSegment(lengths[1], widths[1], depths[1], {
-          primaryMat: matGold,
-          trimMat: matCrimson,
-        })
-      );
-      proximal.add(middle);
-      lastJoint = middle;
-    }
-
-    const dIdx = lengths.length - 1;
-    const distal = new THREE.Group();
-    distal.name = `${name}_Distal`;
-    distal.position.set(0, lengths[dIdx - 1], 0);
-    distal.add(buildServoJoint(widths[dIdx] * 0.38, widths[dIdx] * 1.02));
-    distal.add(
-      buildPhalanxSegment(lengths[dIdx], widths[dIdx], depths[dIdx], {
-        isDistal: true,
-        primaryMat: matCrimson,
-        trimMat: matGold,
-      })
-    );
-    lastJoint.add(distal);
-
-    const tipMarker = new THREE.Object3D();
-    tipMarker.name = `${name}_Tip`;
-    tipMarker.position.set(0, lengths[dIdx] * 1.02, depths[dIdx] * 0.14);
-    distal.add(tipMarker);
-
-    return { base, proximal, middle, distal, tipMarker };
-  };
-
-  const buildPauldron = (mirror = 1) => {
-    const pGroup = new THREE.Group();
-    const upperCap = createBeveledPlate(
-      [
-        [-0.36, -0.18],
-        [0.36, -0.18],
-        [0.44, 0.14],
-        [0.0, 0.28],
-        [-0.44, 0.14],
-      ],
-      0.48,
-      0.035,
-      matCrimson,
-      1.045
-    );
-    upperCap.rotation.y = Math.PI / 2;
-    upperCap.rotation.z = mirror * -0.35;
-    upperCap.position.set(mirror * 0.14, 0.08, 0);
-    pGroup.add(upperCap);
-
-    const goldRim = createBeveledPlate(
-      [
-        [-0.3, -0.06],
-        [0.3, -0.06],
-        [0.36, 0.08],
-        [-0.36, 0.08],
-      ],
-      0.52,
-      0.025,
-      matGold,
-      1.045
-    );
-    goldRim.rotation.y = Math.PI / 2;
-    goldRim.rotation.z = mirror * -0.38;
-    goldRim.position.set(mirror * 0.18, -0.04, 0);
-    pGroup.add(goldRim);
-
-    return pGroup;
-  };
-
-  const buildHelmet = () => {
-    const head = new THREE.Group();
-    head.name = 'HeadGroup';
-
-    // Armored neck column
-    const neck = addCelMesh(
-      head,
-      new THREE.CylinderGeometry(0.2, 0.25, 0.28, 14),
-      matTitanium,
-      1.045
-    );
-    neck.position.set(0, 0.1, -0.02);
-
-    // Main sculpted crimson helmet cranium
-    const cranium = addCelMesh(
-      head,
-      new THREE.SphereGeometry(0.36, 20, 16),
-      matCrimson,
-      1.055
-    );
-    cranium.scale.set(0.92, 1.08, 1.06);
-    cranium.position.set(0, 0.42, -0.01);
-
-    // Center gold crown crest
-    const crest = createBeveledPlate(
-      [
-        [-0.055, -0.22],
-        [0.055, -0.22],
-        [0.038, 0.24],
-        [0, 0.28],
-        [-0.038, 0.24],
-      ],
-      0.42,
-      0.018,
-      matGold,
-      1.05
-    );
-    crest.rotation.x = -0.32;
-    crest.position.set(0, 0.62, 0.04);
-    head.add(crest);
-
-    // Brushed gold angular mecha faceplate mask
-    const faceplate = createBeveledPlate(
-      [
-        [-0.21, -0.22],
-        [-0.1, -0.29],
-        [0.1, -0.29],
-        [0.21, -0.22],
-        [0.26, 0.08],
-        [0.16, 0.22],
-        [0, 0.15],
-        [-0.16, 0.22],
-        [-0.26, 0.08],
-      ],
-      0.14,
-      0.028,
-      matGold,
-      1.05
-    );
-    faceplate.position.set(0, 0.39, 0.28);
-    head.add(faceplate);
-
-    // Crimson chin guard
-    const chin = createBeveledPlate(
-      [
-        [-0.11, -0.08],
-        [0.11, -0.08],
-        [0.14, 0.06],
-        [-0.14, 0.06],
-      ],
-      0.12,
-      0.02,
-      matCrimson,
-      1.05
-    );
-    chin.position.set(0, 0.15, 0.31);
-    head.add(chin);
-
-    // Fierce Glowing Dual Visor Eyes
-    [-1, 1].forEach((side) => {
-      const eye = new THREE.Mesh(
-        trackGeom(new THREE.BoxGeometry(0.115, 0.032, 0.04)),
-        matVisor
-      );
-      eye.position.set(side * 0.115, 0.44, 0.365);
-      eye.rotation.z = side * 0.16;
-      eye.rotation.y = side * -0.22;
-      head.add(eye);
+    const matGoldTrim = new THREE.MeshStandardMaterial({
+      color: 0xd99e26,
+      metalness: 0.9,
+      roughness: 0.22,
     });
+    disposables.materials.push(matGunmetalHousing, matGoldTrim);
 
-    // Side ear comms pods
-    [-1, 1].forEach((side) => {
-      const pod = addCelMesh(
-        head,
-        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 14),
-        matTitanium,
-        1.05
-      );
-      pod.rotation.z = Math.PI / 2;
-      pod.position.set(side * 0.33, 0.41, 0.02);
+    const outerHousingGeo = new THREE.TorusGeometry(2.9, 0.46, 10, 24);
+    const goldBezelGeo = new THREE.TorusGeometry(2.3, 0.24, 8, 24);
+    const coreGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.45, 20);
+    disposables.geometries.push(outerHousingGeo, goldBezelGeo, coreGeo);
+
+    const housing = new THREE.Mesh(outerHousingGeo, matGunmetalHousing);
+    const goldBezel = new THREE.Mesh(goldBezelGeo, matGoldTrim);
+    goldBezel.position.z = 0.18;
+
+    const core = new THREE.Mesh(coreGeo, matArcCore);
+    core.rotation.x = Math.PI / 2;
+    core.position.z = 0.08;
+
+    const chestLight = new THREE.PointLight(0x38bdf8, 0.6, 1.2, 2);
+    chestLight.position.set(0, 0, 4.5);
+
+    chestGroup.add(housing, goldBezel, core, chestLight);
+    spine2Bone.add(chestGroup);
+  }
+
+  if (spine1Bone) {
+    // Sleek segmented Crimson-Gold Abdominal Armor Guard covering mid-torso joint
+    const matAbArmor = new THREE.MeshStandardMaterial({
+      color: 0x680914,
+      metalness: 0.84,
+      roughness: 0.26,
     });
+    const matAbTrim = new THREE.MeshStandardMaterial({
+      color: 0xd49b24,
+      metalness: 0.88,
+      roughness: 0.22,
+    });
+    disposables.materials.push(matAbArmor, matAbTrim);
 
-    return head;
-  };
+    const abPlateGeo = new THREE.CylinderGeometry(10.5, 8.8, 11.5, 12);
+    const abBandGeo = new THREE.TorusGeometry(9.6, 0.45, 8, 16);
+    disposables.geometries.push(abPlateGeo, abBandGeo);
 
-  // ==========================================
-  // ROOT SCENE HIERARCHY: STANDING ARMORED HERO
-  // ==========================================
+    const abPlate = new THREE.Mesh(abPlateGeo, matAbArmor);
+    abPlate.name = 'Torso_Abdominal_Armor';
+    abPlate.position.set(0, 3.5, 1.2);
+    abPlate.scale.set(1.05, 1.0, 0.68);
+
+    const abBand = new THREE.Mesh(abBandGeo, matAbTrim);
+    abBand.position.set(0, 4.5, 1.4);
+    abBand.rotation.x = Math.PI / 2;
+    abBand.scale.set(1.06, 0.72, 1.0);
+
+    spine1Bone.add(abPlate, abBand);
+  }
+
+  return matArcCore;
+}
+
+function attachGauntletGemsAndConduits(rightHandBone, rightForeArmBone, disposables, matEnergy) {
+  const gemMaterials = COSMIC_GEM_COLORS.map((gem) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: gem.hex,
+      emissive: gem.emissive,
+      emissiveIntensity: 0.75,
+      metalness: 0.25,
+      roughness: 0.14,
+    });
+    disposables.materials.push(mat);
+    return mat;
+  });
+
+  const matBezel = new THREE.MeshStandardMaterial({
+    color: 0xd89c24,
+    metalness: 0.92,
+    roughness: 0.2,
+  });
+  const matCrimsonCuff = new THREE.MeshStandardMaterial({
+    color: 0x700a15,
+    metalness: 0.85,
+    roughness: 0.25,
+  });
+  disposables.materials.push(matBezel, matCrimsonCuff);
+
+  if (rightHandBone) {
+    const gemGeo = new THREE.OctahedronGeometry(0.84, 0);
+    const bezelGeo = new THREE.CylinderGeometry(1.04, 1.14, 0.4, 8);
+    disposables.geometries.push(gemGeo, bezelGeo);
+
+    // Exact measured RightHand dorsum & knuckle landmarks (cm in Armature space)
+    const mounts = [
+      { pos: [-2.25, 2.38, 2.68], rot: [0.35, 0, 0.15], scale: 1.05 }, // 0 Power (Thumb)
+      { pos: [-7.55, 1.9, 1.48], rot: [0, 0, 0.08], scale: 1.0 }, // 1 Space (Index)
+      { pos: [-7.65, 2.08, 0.2], rot: [0, 0, 0.08], scale: 1.04 }, // 2 Reality (Middle)
+      { pos: [-7.5, 2.14, -1.08], rot: [0, 0, 0.08], scale: 1.0 }, // 3 Soul (Ring)
+      { pos: [-7.18, 1.88, -3.15], rot: [-0.15, 0, 0.1], scale: 0.94 }, // 4 Time (Pinky)
+      { pos: [-4.1, 3.2, -0.45], rot: [0, 0, 0.08], scale: 1.48 }, // 5 Mind (Dorsum Center)
+    ];
+
+    mounts.forEach((mount, idx) => {
+      const holder = new THREE.Group();
+      holder.name = `Cosmic_Gem_${COSMIC_GEM_COLORS[idx].name}`;
+      holder.position.set(mount.pos[0], mount.pos[1], mount.pos[2]);
+      holder.rotation.set(mount.rot[0], mount.rot[1], mount.rot[2]);
+      holder.scale.setScalar(mount.scale);
+
+      const bezel = new THREE.Mesh(bezelGeo, matBezel);
+      const stone = new THREE.Mesh(gemGeo, gemMaterials[idx]);
+      stone.position.y = 0.34;
+      stone.scale.set(1, 0.68, 1);
+
+      holder.add(bezel, stone);
+      rightHandBone.add(holder);
+    });
+  }
+
+  if (rightForeArmBone) {
+    // Sculpted Golden Gauntlet Cuff Rings + Dorsal Energy Conduit Veins
+    const cuffGeo = new THREE.CylinderGeometry(4.7, 5.0, 2.4, 16);
+    const cuffRimGeo = new THREE.CylinderGeometry(5.15, 5.15, 0.7, 16);
+    const conduitGeo = new THREE.BoxGeometry(15.5, 0.42, 0.48);
+    disposables.geometries.push(cuffGeo, cuffRimGeo, conduitGeo);
+
+    const wristCuff = new THREE.Mesh(cuffGeo, matBezel);
+    wristCuff.name = 'Gauntlet_Wrist_Cuff';
+    wristCuff.position.set(-25.2, 0, 0);
+    wristCuff.rotation.z = Math.PI / 2;
+
+    const wristRim = new THREE.Mesh(cuffRimGeo, matCrimsonCuff);
+    wristRim.position.set(-24.0, 0, 0);
+    wristRim.rotation.z = Math.PI / 2;
+
+    const guardCuff = new THREE.Mesh(cuffGeo, matCrimsonCuff);
+    guardCuff.name = 'Gauntlet_Elbow_Cuff';
+    guardCuff.position.set(-5.5, 0, 0);
+    guardCuff.scale.set(1.06, 1.0, 1.06);
+    guardCuff.rotation.z = Math.PI / 2;
+
+    const guardRim = new THREE.Mesh(cuffRimGeo, matBezel);
+    guardRim.position.set(-4.3, 0, 0);
+    guardRim.scale.set(1.08, 1.0, 1.08);
+    guardRim.rotation.z = Math.PI / 2;
+
+    const veinA = new THREE.Mesh(conduitGeo, matEnergy);
+    veinA.position.set(-14.5, 4.18, 1.15);
+    veinA.rotation.y = 0.06;
+
+    const veinB = new THREE.Mesh(conduitGeo, matEnergy);
+    veinB.position.set(-14.5, 4.18, -1.15);
+    veinB.rotation.y = -0.06;
+
+    rightForeArmBone.add(wristCuff, wristRim, guardCuff, guardRim, veinA, veinB);
+  }
+
+  return gemMaterials;
+}
+
+function attachFingertipTrackers(nodes) {
+  const thumbTip = new THREE.Object3D();
+  thumbTip.name = 'Thumb_Tip';
+  thumbTip.position.set(-0.6, -0.55, 0.0);
+  if (nodes.thumb4) {
+    nodes.thumb4.add(thumbTip);
+  }
+
+  const middleTip = new THREE.Object3D();
+  middleTip.name = 'Middle_Tip';
+  middleTip.position.set(-0.6, -0.45, 0.0);
+  if (nodes.middle4) {
+    nodes.middle4.add(middleTip);
+  }
+
+  const snapContact = new THREE.Object3D();
+  snapContact.name = 'Snap_Contact_Point';
+  snapContact.position.set(-10.9, -7.0, -0.4);
+  if (nodes.rightHand) {
+    nodes.rightHand.add(snapContact);
+  }
+
+  return { thumbTip, middleTip, snapContact };
+}
+
+/**
+ * Instantiates a fresh, independently poseable Stylized Crimson-Gold Armored Hero rig
+ * from a loaded GLTF scene, with Fresnel cel-metallic shaders, fierce cyan helmet visor,
+ * arc chest reactor, abdominal plate, 6 dorsal cosmic gems, and exact fingertip pinch trackers.
+ */
+export function buildCrimsonHeroFromGLTF(gltfScene) {
   const root = new THREE.Group();
   root.name = 'GauntletRoot';
 
-  const torso = new THREE.Group();
-  torso.name = 'TorsoGroup';
-  // Positioned right-of-center so both the standing hero and his raised right gauntlet fill the frame symmetrically
-  torso.position.set(0.64, -0.95, -0.52);
-  root.add(torso);
+  const model = cloneSkinnedScene(gltfScene);
+  model.name = 'CrimsonHeroModel';
+  // Frame hero waist/mid-chest on the right & raised right golden gauntlet on the left
+  model.position.set(0.24, -1.26, 0.0);
+  root.add(model);
 
-  // Inner titanium undersuit abdomen & spine
-  const spine = addCelMesh(
-    torso,
-    new THREE.CapsuleGeometry(0.42, 0.85, 8, 16),
-    matTitanium,
-    1.04
-  );
-  spine.scale.set(1.22, 1, 0.72);
-  spine.position.set(0, 0.42, 0);
-
-  // Segmented gold abdominal plates
-  [0.02, 0.2, 0.38].forEach((abY, idx) => {
-    const w = 0.34 + idx * 0.05;
-    const abPlate = createBeveledPlate(
-      [
-        [-w, -0.06],
-        [w, -0.06],
-        [w * 1.08, 0.06],
-        [-w * 1.08, 0.06],
-      ],
-      0.1,
-      0.02,
-      idx % 2 === 0 ? matGold : matCrimson,
-      1.045
-    );
-    abPlate.position.set(0, abY, 0.28 + idx * 0.015);
-    torso.add(abPlate);
-  });
-
-  // Broad V-Tapered Crimson Chest Carapace
-  const chestPlate = createBeveledPlate(
-    [
-      [-0.52, -0.22],
-      [-0.24, -0.34],
-      [0.24, -0.34],
-      [0.52, -0.22],
-      [0.68, 0.24],
-      [0.36, 0.38],
-      [0, 0.28],
-      [-0.36, 0.38],
-      [-0.68, 0.24],
-    ],
-    0.26,
-    0.04,
-    matCrimson,
-    1.045
-  );
-  chestPlate.position.set(0, 0.76, 0.2);
-  torso.add(chestPlate);
-
-  // Gold collarbone & sternum trim frame
-  const sternumTrim = createBeveledPlate(
-    [
-      [-0.44, 0.06],
-      [-0.2, -0.18],
-      [0.2, -0.18],
-      [0.44, 0.06],
-      [0.32, 0.24],
-      [0, 0.14],
-      [-0.32, 0.24],
-    ],
-    0.1,
-    0.025,
-    matGold,
-    1.05
-  );
-  sternumTrim.position.set(0, 0.84, 0.33);
-  torso.add(sternumTrim);
-
-  // Glowing Chest Arc-Core Emitter
-  const chestBezel = addCelMesh(
-    torso,
-    new THREE.TorusGeometry(0.15, 0.028, 12, 24),
-    matGold,
-    1.05
-  );
-  chestBezel.position.set(0, 0.78, 0.39);
-
-  const chestCore = new THREE.Mesh(
-    trackGeom(new THREE.OctahedronGeometry(0.125, 1)),
-    matEnergy
-  );
-  chestCore.scale.set(1, 1, 0.45);
-  chestCore.position.set(0, 0.78, 0.39);
-  torso.add(chestCore);
-
-  // Helmet / Head mounted on top of torso
-  const head = buildHelmet();
-  head.position.set(0, 1.12, 0.04);
-  torso.add(head);
-
-  // Left Shoulder & Left Arm (Screen-Right side, heroic relaxed power stance)
-  const leftShoulder = new THREE.Group();
-  leftShoulder.name = 'LeftShoulder';
-  leftShoulder.position.set(0.76, 0.98, 0.02);
-  leftShoulder.add(buildPauldron(1));
-
-  const leftUpper = addCelMesh(
-    leftShoulder,
-    new THREE.CapsuleGeometry(0.19, 0.56, 6, 12),
-    matCrimson,
-    1.05
-  );
-  leftUpper.position.set(0.08, -0.38, 0);
-
-  const leftForearm = addCelMesh(
-    leftShoulder,
-    new THREE.CapsuleGeometry(0.17, 0.54, 6, 12),
-    matGold,
-    1.05
-  );
-  leftForearm.position.set(0.14, -0.96, 0.12);
-  leftForearm.rotation.x = -0.25;
-  torso.add(leftShoulder);
-
-  // ========================================================
-  // RIGHT SHOULDER -> ELBOW -> FOREARM CUFF -> GAUNTLET HAND
-  // ========================================================
-  const rightShoulder = new THREE.Group();
-  rightShoulder.name = 'RightShoulder';
-  rightShoulder.position.set(-0.76, 0.98, 0.08);
-  rightShoulder.add(buildPauldron(-1));
-
-  addCelMesh(rightShoulder, new THREE.SphereGeometry(0.22, 16, 12), matTitanium, 1.04);
-
-  // Upper arm extending down to the elbow (-Y along local upper arm)
-  const rightBicep = addCelMesh(
-    rightShoulder,
-    new THREE.CapsuleGeometry(0.19, 0.48, 6, 14),
-    matTitanium,
-    1.045
-  );
-  rightBicep.position.set(0, -0.34, 0);
-
-  const bicepArmor = createBeveledPlate(
-    [
-      [-0.17, -0.22],
-      [0.17, -0.22],
-      [0.2, 0.18],
-      [0, 0.24],
-      [-0.2, 0.18],
-    ],
-    0.22,
-    0.025,
-    matCrimson,
-    1.05
-  );
-  bicepArmor.position.set(-0.03, -0.34, 0.1);
-  rightShoulder.add(bicepArmor);
-
-  // Elbow Joint at bottom of upper arm
-  const rightElbow = new THREE.Group();
-  rightElbow.name = 'RightElbow';
-  rightElbow.position.set(0, -0.68, 0);
-  addCelMesh(rightElbow, new THREE.SphereGeometry(0.2, 16, 12), matGold, 1.05);
-  rightShoulder.add(rightElbow);
-  torso.add(rightShoulder);
-
-  // GauntletAssembly attached at Elbow (scaled 0.72 so gauntlet matches heroic anatomical hand scale!)
-  // In GauntletAssembly local space: ForearmCuff runs y = -1.65..-0.70, WristJoint is at y = -0.68,
-  // so offsetting GauntletAssembly by y = +1.70 places the bottom of ForearmCuff directly at RightElbow (0,0,0)!
-  const gauntletHolder = new THREE.Group();
-  gauntletHolder.name = 'GauntletHolder';
-  const gScale = 0.72;
-  gauntletHolder.scale.setScalar(gScale);
-  gauntletHolder.position.set(0, 1.66 * gScale, 0);
-  rightElbow.add(gauntletHolder);
-
-  // Forearm Cuff
-  const cuff = new THREE.Group();
-  cuff.name = 'ForearmCuff';
-  const sleeve = addCelMesh(
-    cuff,
-    new THREE.CylinderGeometry(0.41, 0.5, 1.02, 16),
-    matTitanium,
-    1.045
-  );
-  sleeve.position.y = -1.22;
-
-  for (let i = 0; i < 6; i += 1) {
-    const angle = (i / 6) * Math.PI * 2;
-    const panel = createBeveledPlate(
-      [
-        [-0.14, -0.38],
-        [0.14, -0.38],
-        [0.17, 0.35],
-        [0, 0.42],
-        [-0.17, 0.35],
-      ],
-      0.08,
-      0.02,
-      i % 2 === 0 ? matCrimson : matGold,
-      1.05
-    );
-    panel.position.set(Math.sin(angle) * 0.44, -1.22, Math.cos(angle) * 0.44);
-    panel.rotation.y = angle;
-    panel.rotation.x = 0.06;
-    cuff.add(panel);
-  }
-
-  [-0.82, -1.08, -1.58].forEach((yPos, idx) => {
-    const ring = addCelMesh(
-      cuff,
-      new THREE.TorusGeometry(0.44 + idx * 0.03, 0.034, 12, 28),
-      matGold,
-      1.05
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = yPos;
-  });
-
-  [-0.46, 0.46].forEach((xPos) => {
-    const vent = new THREE.Mesh(
-      trackGeom(new THREE.BoxGeometry(0.045, 0.58, 0.09)),
-      matEnergy
-    );
-    vent.position.set(xPos, -1.2, 0.08);
-    cuff.add(vent);
-  });
-  gauntletHolder.add(cuff);
-
-  // Wrist Joint
-  const wrist = new THREE.Group();
-  wrist.name = 'WristJoint';
-  wrist.position.set(0, -0.68, 0);
-  addCelMesh(wrist, new THREE.SphereGeometry(0.33, 18, 14), matTitanium, 1.04);
-  gauntletHolder.add(wrist);
-
-  // Palm Assembly + 6 Faceted Cosmic Gems
-  const palm = new THREE.Group();
-  palm.name = 'PalmAssembly';
-  palm.position.set(0, 0.52, 0);
-
-  const palmShape = [
-    [-0.42, -0.52],
-    [0.44, -0.52],
-    [0.52, -0.05],
-    [0.44, 0.48],
-    [0.12, 0.56],
-    [-0.22, 0.54],
-    [-0.48, 0.36],
-    [-0.48, -0.15],
-  ];
-
-  palm.add(createBeveledPlate(palmShape, 0.24, 0.035, matTitanium, 1.04));
-
-  const dorsalShell = createBeveledPlate(
-    palmShape.map(([x, y]) => [x * 0.94, y * 0.92]),
-    0.1,
-    0.04,
-    matCrimson,
-    1.045
-  );
-  dorsalShell.position.z = -0.13;
-  palm.add(dorsalShell);
-
-  const chevron = createBeveledPlate(
-    [
-      [-0.34, -0.2],
-      [0.0, -0.36],
-      [0.34, -0.2],
-      [0.28, 0.28],
-      [0.0, 0.15],
-      [-0.28, 0.28],
-    ],
-    0.06,
-    0.025,
-    matGold,
-    1.05
-  );
-  chevron.position.z = -0.19;
-  palm.add(chevron);
-
-  const palmarPlate = createBeveledPlate(
-    [
-      [-0.36, -0.44],
-      [0.36, -0.44],
-      [0.42, 0.28],
-      [0.18, 0.44],
-      [-0.22, 0.42],
-      [-0.4, 0.18],
-    ],
-    0.08,
-    0.025,
-    matCrimson,
-    1.045
-  );
-  palmarPlate.position.z = 0.13;
-  palm.add(palmarPlate);
-
-  const coreHousing = addCelMesh(
-    palm,
-    new THREE.CylinderGeometry(0.19, 0.22, 0.07, 24),
-    matTitanium,
-    1.04
-  );
-  coreHousing.rotation.x = Math.PI / 2;
-  coreHousing.position.set(0.0, 0.02, 0.18);
-
-  const coreBezel = addCelMesh(
-    palm,
-    new THREE.TorusGeometry(0.165, 0.024, 12, 28),
-    matGold,
-    1.05
-  );
-  coreBezel.position.set(0.0, 0.02, 0.22);
-
-  const coreEmitter = new THREE.Mesh(
-    trackGeom(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24)),
-    matEnergy
-  );
-  coreEmitter.rotation.x = Math.PI / 2;
-  coreEmitter.position.set(0.0, 0.02, 0.215);
-  palm.add(coreEmitter);
-
-  const knuckleBar = createBeveledPlate(
-    [
-      [-0.46, -0.07],
-      [0.42, -0.07],
-      [0.45, 0.07],
-      [-0.44, 0.07],
-    ],
-    0.2,
-    0.025,
-    matGold,
-    1.045
-  );
-  knuckleBar.position.set(-0.02, 0.49, -0.06);
-  palm.add(knuckleBar);
-
-  const gemMeshes = [];
-  GEM_DEFS.forEach((gemDef, idx) => {
-    const gemHolder = new THREE.Group();
-    gemHolder.position.set(...gemDef.pos);
-
-    const bezel = new THREE.Mesh(
-      trackGeom(new THREE.TorusGeometry(gemDef.scale * 1.05, gemDef.scale * 0.24, 10, 20)),
-      matGold
-    );
-    gemHolder.add(bezel);
-
-    const crystal = new THREE.Mesh(
-      trackGeom(new THREE.OctahedronGeometry(gemDef.scale, 1)),
-      gemMaterials[idx]
-    );
-    crystal.scale.set(0.88, 1.16, 0.65);
-    gemHolder.add(crystal);
-
-    palm.add(gemHolder);
-    gemMeshes.push(crystal);
-  });
-
-  wrist.add(palm);
-
-  // Articulated 5 Fingers
-  const thumb = buildFinger('Thumb', {
-    basePos: [0.46, -0.14, 0.16],
-    baseRot: GAUNTLET_POSES.reveal.thumbBase,
-    lengths: [0.44, 0.36],
-    widths: [0.22, 0.19],
-    depths: [0.2, 0.17],
-    useCrimsonProximal: false,
-  });
-  palm.add(thumb.base);
-
-  const index = buildFinger('Index', {
-    basePos: [0.3, 0.54, 0.02],
-    baseRot: [0, 0, -0.06],
-    lengths: [0.46, 0.34, 0.28],
-    widths: [0.19, 0.17, 0.15],
-    depths: [0.18, 0.16, 0.14],
-  });
-  palm.add(index.base);
-
-  const middle = buildFinger('Middle', {
-    basePos: [0.06, 0.56, 0.02],
-    baseRot: [0, 0, 0.0],
-    lengths: [0.52, 0.38, 0.3],
-    widths: [0.2, 0.18, 0.16],
-    depths: [0.19, 0.17, 0.15],
-  });
-  palm.add(middle.base);
-
-  const ring = buildFinger('Ring', {
-    basePos: [-0.18, 0.53, 0.02],
-    baseRot: [0, 0, 0.04],
-    lengths: [0.47, 0.34, 0.27],
-    widths: [0.18, 0.16, 0.14],
-    depths: [0.17, 0.15, 0.14],
-  });
-  palm.add(ring.base);
-
-  const pinky = buildFinger('Pinky', {
-    basePos: [-0.4, 0.45, 0.02],
-    baseRot: [0, 0, 0.09],
-    lengths: [0.38, 0.27, 0.23],
-    widths: [0.16, 0.14, 0.13],
-    depths: [0.16, 0.14, 0.13],
-  });
-  palm.add(pinky.base);
-
-  // Apply charge pose to compute exact SnapContactPoint
-  const setRot = (obj, r) => obj.rotation.set(r[0], r[1], r[2]);
-  const cp = GAUNTLET_POSES.charge;
-  setRot(torso, cp.torsoRot);
-  setRot(head, cp.headRot);
-  setRot(rightShoulder, cp.rightShoulder);
-  setRot(rightElbow, cp.rightElbow);
-  setRot(leftShoulder, cp.leftShoulder);
-  setRot(wrist, cp.wrist);
-  setRot(thumb.base, cp.thumbBase);
-  setRot(thumb.proximal, cp.thumbProx);
-  setRot(thumb.distal, cp.thumbDist);
-  setRot(middle.proximal, cp.middleProx);
-  setRot(middle.middle, cp.middleMid);
-  setRot(middle.distal, cp.middleDist);
-
-  root.updateMatrixWorld(true);
-  const tWorld = new THREE.Vector3();
-  const mWorld = new THREE.Vector3();
-  thumb.tipMarker.getWorldPosition(tWorld);
-  middle.tipMarker.getWorldPosition(mWorld);
-  const pinchWorld = tWorld.clone().add(mWorld).multiplyScalar(0.5);
-
-  const snapContact = new THREE.Object3D();
-  snapContact.name = 'SnapContactPoint';
-  palm.worldToLocal(pinchWorld);
-  snapContact.position.copy(pinchWorld);
-  palm.add(snapContact);
-
-  const headAnchor = new THREE.Object3D();
-  headAnchor.name = 'HeadEyeAnchor';
-  headAnchor.position.set(0, 0.43, 0.3);
-  head.add(headAnchor);
-
-  const nodes = {
-    torso,
-    head,
-    headAnchor,
-    rightShoulder,
-    rightElbow,
-    leftShoulder,
-    wrist,
-    thumbBase: thumb.base,
-    thumbProx: thumb.proximal,
-    thumbDist: thumb.distal,
-    indexProx: index.proximal,
-    indexMid: index.middle,
-    indexDist: index.distal,
-    middleProx: middle.proximal,
-    middleMid: middle.middle,
-    middleDist: middle.distal,
-    ringProx: ring.proximal,
-    ringMid: ring.middle,
-    ringDist: ring.distal,
-    pinkyProx: pinky.proximal,
-    pinkyMid: pinky.middle,
-    pinkyDist: pinky.distal,
-    thumbTip: thumb.tipMarker,
-    middleTip: middle.tipMarker,
-    snapContact,
+  const disposables = {
+    materials: [],
+    geometries: [],
   };
 
+  const matArmor = createArmorSurfaceMaterial();
+  const matJoints = createJointsMaterial();
+  const matEnergy = new THREE.MeshStandardMaterial({
+    color: 0xffdf88,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.4,
+    roughness: 0.18,
+    metalness: 0.35,
+  });
+  disposables.materials.push(matArmor, matJoints, matEnergy);
+
+  const rawBones = {};
+  model.traverse((obj) => {
+    if (obj.isSkinnedMesh) {
+      obj.frustumCulled = false;
+      if (obj.name === 'Beta_Surface') {
+        obj.material = matArmor;
+      } else {
+        obj.material = matJoints;
+      }
+    } else if (obj.isBone) {
+      rawBones[obj.name] = obj;
+    }
+  });
+
+  const nodes = {
+    armature: model.getObjectByName('Armature') || model,
+    hips: rawBones.mixamorigHips || null,
+    spine: rawBones.mixamorigSpine || null,
+    spine1: rawBones.mixamorigSpine1 || null,
+    spine2: rawBones.mixamorigSpine2 || null,
+    neck: rawBones.mixamorigNeck || null,
+    head: rawBones.mixamorigHead || null,
+    leftShoulder: rawBones.mixamorigLeftShoulder || null,
+    leftArm: rawBones.mixamorigLeftArm || null,
+    leftForeArm: rawBones.mixamorigLeftForeArm || null,
+    leftHand: rawBones.mixamorigLeftHand || null,
+    leftFingers: [
+      rawBones.mixamorigLeftHandIndex1,
+      rawBones.mixamorigLeftHandIndex2,
+      rawBones.mixamorigLeftHandIndex3,
+      rawBones.mixamorigLeftHandMiddle1,
+      rawBones.mixamorigLeftHandMiddle2,
+      rawBones.mixamorigLeftHandMiddle3,
+      rawBones.mixamorigLeftHandRing1,
+      rawBones.mixamorigLeftHandRing2,
+      rawBones.mixamorigLeftHandRing3,
+      rawBones.mixamorigLeftHandPinky1,
+      rawBones.mixamorigLeftHandPinky2,
+      rawBones.mixamorigLeftHandPinky3,
+    ].filter(Boolean),
+    rightShoulder: rawBones.mixamorigRightShoulder || null,
+    rightArm: rawBones.mixamorigRightArm || null,
+    rightForeArm: rawBones.mixamorigRightForeArm || null,
+    rightHand: rawBones.mixamorigRightHand || null,
+    thumb1: rawBones.mixamorigRightHandThumb1 || null,
+    thumb2: rawBones.mixamorigRightHandThumb2 || null,
+    thumb3: rawBones.mixamorigRightHandThumb3 || null,
+    thumb4: rawBones.mixamorigRightHandThumb4 || null,
+    index1: rawBones.mixamorigRightHandIndex1 || null,
+    index2: rawBones.mixamorigRightHandIndex2 || null,
+    index3: rawBones.mixamorigRightHandIndex3 || null,
+    middle1: rawBones.mixamorigRightHandMiddle1 || null,
+    middle2: rawBones.mixamorigRightHandMiddle2 || null,
+    middle3: rawBones.mixamorigRightHandMiddle3 || null,
+    middle4: rawBones.mixamorigRightHandMiddle4 || null,
+    ring1: rawBones.mixamorigRightHandRing1 || null,
+    ring2: rawBones.mixamorigRightHandRing2 || null,
+    ring3: rawBones.mixamorigRightHandRing3 || null,
+    pinky1: rawBones.mixamorigRightHandPinky1 || null,
+    pinky2: rawBones.mixamorigRightHandPinky2 || null,
+    pinky3: rawBones.mixamorigRightHandPinky3 || null,
+  };
+
+  if (nodes.rightForeArm) {
+    // Use ZYX order so forearm roll (X) distributes cleanly AFTER elbow bend (Y)
+    nodes.rightForeArm.rotation.order = 'ZYX';
+  }
+
+  const matVisor = attachHelmetVisor(nodes.head, disposables);
+  const matArcCore = attachChestAndTorsoArmor(nodes.spine2, nodes.spine1, disposables);
+  const gemMaterials = attachGauntletGemsAndConduits(
+    nodes.rightHand,
+    nodes.rightForeArm,
+    disposables,
+    matEnergy
+  );
+  const { thumbTip, middleTip, snapContact } = attachFingertipTrackers(nodes);
+
+  nodes.thumbTip = thumbTip;
+  nodes.middleTip = middleTip;
+  nodes.snapContact = snapContact;
+
+  // Apply initial reveal pose immediately so synchronous inspection sees valid posture
+  applyHeroPose(nodes, GAUNTLET_POSES.open, GAUNTLET_POSES.reveal, 1, 0, 0, 0);
+  root.updateMatrixWorld(true);
+
   const dispose = () => {
-    geometries.forEach((g) => g.dispose());
-    materials.forEach((m) => m.dispose());
+    disposables.geometries.forEach((g) => g.dispose());
+    disposables.materials.forEach((m) => m.dispose());
   };
 
   return {
@@ -1031,8 +571,71 @@ export function createStylizedGauntlet() {
     nodes,
     matEnergy,
     matVisor,
+    matArcCore,
     gemMaterials,
-    gemMeshes,
     dispose,
   };
+}
+
+function setLerpedRot(node, rotA, rotB, alpha, jitterX = 0, jitterY = 0) {
+  if (!node || !rotA || !rotB) return;
+  node.rotation.set(
+    THREE.MathUtils.lerp(rotA[0], rotB[0], alpha) + jitterX,
+    THREE.MathUtils.lerp(rotA[1], rotB[1], alpha) + jitterY,
+    THREE.MathUtils.lerp(rotA[2], rotB[2], alpha)
+  );
+}
+
+/**
+ * Smoothly blends all 35+ active upper-body and right-hand Mixamo joints between two poses.
+ */
+export function applyHeroPose(
+  nodes,
+  poseA,
+  poseB,
+  alpha,
+  jx = 0,
+  jy = 0,
+  headBreath = 0
+) {
+  setLerpedRot(nodes.hips, poseA.hips, poseB.hips, alpha);
+  setLerpedRot(nodes.spine, poseA.spine, poseB.spine, alpha);
+  setLerpedRot(nodes.spine1, poseA.spine1, poseB.spine1, alpha);
+  setLerpedRot(nodes.spine2, poseA.spine2, poseB.spine2, alpha);
+  setLerpedRot(nodes.neck, poseA.neck, poseB.neck, alpha);
+  setLerpedRot(nodes.head, poseA.head, poseB.head, alpha, headBreath, 0);
+
+  setLerpedRot(nodes.leftShoulder, poseA.leftShoulder, poseB.leftShoulder, alpha);
+  setLerpedRot(nodes.leftArm, poseA.leftArm, poseB.leftArm, alpha);
+  setLerpedRot(nodes.leftForeArm, poseA.leftForeArm, poseB.leftForeArm, alpha);
+  setLerpedRot(nodes.leftHand, poseA.leftHand, poseB.leftHand, alpha);
+  const leftCurl = THREE.MathUtils.lerp(poseA.leftFingerCurl, poseB.leftFingerCurl, alpha);
+  for (let i = 0; i < nodes.leftFingers.length; i += 1) {
+    nodes.leftFingers[i].rotation.set(0, 0, -leftCurl);
+  }
+
+  setLerpedRot(nodes.rightShoulder, poseA.rightShoulder, poseB.rightShoulder, alpha, jx * 0.2, 0);
+  setLerpedRot(nodes.rightArm, poseA.rightArm, poseB.rightArm, alpha, jx * 0.25, 0);
+  setLerpedRot(nodes.rightForeArm, poseA.rightForeArm, poseB.rightForeArm, alpha, jx * 0.3, 0);
+  setLerpedRot(nodes.rightHand, poseA.rightHand, poseB.rightHand, alpha);
+
+  setLerpedRot(nodes.thumb1, poseA.thumb1, poseB.thumb1, alpha, jx, jy);
+  setLerpedRot(nodes.thumb2, poseA.thumb2, poseB.thumb2, alpha, jx * 0.6, jy * 0.5);
+  setLerpedRot(nodes.thumb3, poseA.thumb3, poseB.thumb3, alpha);
+
+  setLerpedRot(nodes.index1, poseA.index1, poseB.index1, alpha);
+  setLerpedRot(nodes.index2, poseA.index2, poseB.index2, alpha);
+  setLerpedRot(nodes.index3, poseA.index3, poseB.index3, alpha);
+
+  setLerpedRot(nodes.middle1, poseA.middle1, poseB.middle1, alpha, -jx, jy);
+  setLerpedRot(nodes.middle2, poseA.middle2, poseB.middle2, alpha, -jx * 0.6, 0);
+  setLerpedRot(nodes.middle3, poseA.middle3, poseB.middle3, alpha);
+
+  setLerpedRot(nodes.ring1, poseA.ring1, poseB.ring1, alpha);
+  setLerpedRot(nodes.ring2, poseA.ring2, poseB.ring2, alpha);
+  setLerpedRot(nodes.ring3, poseA.ring3, poseB.ring3, alpha);
+
+  setLerpedRot(nodes.pinky1, poseA.pinky1, poseB.pinky1, alpha);
+  setLerpedRot(nodes.pinky2, poseA.pinky2, poseB.pinky2, alpha);
+  setLerpedRot(nodes.pinky3, poseA.pinky3, poseB.pinky3, alpha);
 }

@@ -99,31 +99,35 @@ function AppContent() {
     document.documentElement.classList.add('dark');
   }, []);
 
-  // Allow Settings page (or ?previewSnap=1 URL query) to trigger a preview of the 3D Gauntlet Snap
+  // Allow Settings page (or ?previewSnap=1 / ?previewSnap=hold URL query) to trigger a preview
   useEffect(() => {
     let previewTimer = null;
-    const handlePreview = () => {
+    const handlePreview = ({ hold = false } = {}) => {
       if (previewTimer) clearTimeout(previewTimer);
       setPreviewActive(true);
       setPreviewSyncReady(false);
-      previewTimer = setTimeout(() => {
-        setPreviewSyncReady(true);
-      }, 2250);
+      if (!hold) {
+        previewTimer = setTimeout(() => {
+          setPreviewSyncReady(true);
+        }, 2250);
+      }
     };
-    window.addEventListener('classroom_hub_preview_snap', handlePreview);
+    const handleEventPreview = () => handlePreview({ hold: false });
+    window.addEventListener('classroom_hub_preview_snap', handleEventPreview);
 
     let initialUrlTimer = null;
-    if (
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('previewSnap') === '1'
-    ) {
-      initialUrlTimer = setTimeout(handlePreview, 40);
+    const previewParam =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('previewSnap')
+        : null;
+    if (previewParam === '1' || previewParam === 'hold') {
+      initialUrlTimer = setTimeout(() => handlePreview({ hold: previewParam === 'hold' }), 40);
     }
 
     return () => {
       if (previewTimer) clearTimeout(previewTimer);
       if (initialUrlTimer) clearTimeout(initialUrlTimer);
-      window.removeEventListener('classroom_hub_preview_snap', handlePreview);
+      window.removeEventListener('classroom_hub_preview_snap', handleEventPreview);
     };
   }, []);
 
