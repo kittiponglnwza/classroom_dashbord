@@ -8,6 +8,13 @@ const getCardStyle = (index) => {
   return EXAM_CARD_COLORS[index % EXAM_CARD_COLORS.length];
 };
 
+// Show only the room code, e.g. "78-309 (Bldg. 78)" -> "78-309"
+const formatRoom = (room) => {
+  const raw = String(room || '').trim();
+  if (!raw) return '-';
+  return raw.replace(/\s*\([^)]*\)/g, '').trim() || raw;
+};
+
 export default function ExamCard({ exam, index, lang, onEdit, onDelete, layout = 'grid' }) {
   const cardStyle = getCardStyle(index);
   const calendarUrl = getGoogleCalendarUrl(exam);
@@ -121,7 +128,7 @@ export default function ExamCard({ exam, index, lang, onEdit, onDelete, layout =
             </h4>
           </div>
 
-          <div className="sm:col-span-2 lg:col-span-1 sm:order-3 lg:order-2 flex flex-wrap sm:grid sm:grid-cols-[7.5rem_6.25rem_minmax(6.5rem,1fr)] lg:grid-cols-[7.5rem_6.25rem_minmax(10rem,15rem)] items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-secondary)] font-mono tabular-nums">
+          <div className="sm:col-span-2 lg:col-span-1 sm:order-3 lg:order-2 flex flex-wrap sm:grid sm:grid-cols-[7.5rem_6.25rem_minmax(6.5rem,1fr)] lg:grid-cols-[7.5rem_6.25rem_6.5rem] items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-secondary)] font-mono tabular-nums">
             <div className="flex items-center gap-1.5 min-w-0">
               <Calendar size={14} strokeWidth={1.5} className="text-[var(--text-muted)] shrink-0" />
               <span className="text-[var(--text-primary)] whitespace-nowrap truncate">{exam.date}</span>
@@ -130,9 +137,9 @@ export default function ExamCard({ exam, index, lang, onEdit, onDelete, layout =
               <Clock size={14} strokeWidth={1.5} className="text-[var(--text-muted)] shrink-0" />
               <span className="text-[var(--text-primary)] whitespace-nowrap truncate">{exam.time}</span>
             </div>
-            <div className="flex items-start gap-1.5 min-w-0">
-              <MapPin size={14} strokeWidth={1.5} className="text-[var(--text-muted)] shrink-0 mt-0.5" />
-              <span className="break-words leading-snug text-[var(--text-primary)]" title={exam.room || '-'}>{exam.room || '-'}</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <MapPin size={14} strokeWidth={1.5} className="text-[var(--text-muted)] shrink-0" />
+              <span className="truncate text-[var(--text-primary)]" title={exam.room || '-'}>{formatRoom(exam.room)}</span>
             </div>
           </div>
 
@@ -193,7 +200,7 @@ export default function ExamCard({ exam, index, lang, onEdit, onDelete, layout =
       <div className="border-t border-[var(--border)] mt-4 pt-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs min-w-0">
           <MapPin size={14} strokeWidth={1.5} className="text-[var(--primary-bright)] shrink-0" />
-          <span className="font-mono font-medium text-[var(--text-primary)] truncate">{exam.room || '-'}</span>
+          <span className="font-mono font-medium text-[var(--text-primary)] truncate"title={exam.room || '-'}>{formatRoom(exam.room)}</span>
         </div>
 
         {exam.seat && (

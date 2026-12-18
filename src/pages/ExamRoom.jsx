@@ -113,7 +113,6 @@ export default function ExamRoom() {
     if (!hasRoundSplit) return 'all';
     if (userRoundTab === 'midterm' && midtermExams.length > 0) return 'midterm';
     if (userRoundTab === 'final' && finalExams.length > 0) return 'final';
-    if (userRoundTab === 'all') return 'all';
     return defaultRoundTab;
   }, [hasRoundSplit, userRoundTab, midtermExams.length, finalExams.length, defaultRoundTab]);
 
@@ -402,24 +401,6 @@ export default function ExamRoom() {
                         </span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeRoundTab === 'all'}
-                      onClick={() => setUserRoundTab('all')}
-                      className={`px-3 h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                        activeRoundTab === 'all'
-                          ? 'bg-[var(--primary)] text-white'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)]'
-                      }`}
-                    >
-                      <span>{isTh ? 'ทั้งหมด' : 'All'}</span>
-                      <span className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded ${
-                        activeRoundTab === 'all' ? 'bg-white/15 text-white' : 'bg-[var(--app-bg)] text-[var(--text-muted)]'
-                      }`}>
-                        {sortedExams.length}
-                      </span>
-                    </button>
                   </div>
                 ) : (
                   <h3 className="font-medium text-xs text-[var(--text-heading)] flex items-center gap-2">
