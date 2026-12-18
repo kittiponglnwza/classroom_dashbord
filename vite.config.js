@@ -70,13 +70,6 @@ export default defineConfig(({ mode }) => {
         codeSplitting: {
           groups: [
             {
-              name: 'three-cinematic',
-              test: /node_modules[\\/](three|@react-three|gsap)/,
-              entriesAware: true,
-              minSize: 20 * 1024,
-              priority: 15,
-            },
-            {
               name: 'vendor',
               test: /node_modules[\\/]/,
               entriesAware: true,
@@ -154,19 +147,6 @@ export default defineConfig(({ mode }) => {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/_vercel\//],
-        runtimeCaching: [
-          {
-            urlPattern: /\/models\/.*\.glb$/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'hero-3d-models',
-              expiration: {
-                maxEntries: 4,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-            },
-          },
-        ],
       },
       devOptions: {
         enabled: false,
