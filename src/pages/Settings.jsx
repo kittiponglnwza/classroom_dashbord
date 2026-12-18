@@ -15,9 +15,7 @@ import {
   Download,
   Upload,
   ChevronDown,
-  ChevronUp,
-  Sparkles,
-  Play
+  ChevronUp
 } from 'lucide-react';
 import { t } from '../utils/i18n';
 import { useAuth } from '../contexts/AuthContext';
