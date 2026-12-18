@@ -21,6 +21,7 @@ const ExamRoom = lazy(() => import('./pages/ExamRoom'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Academic = lazy(() => import('./pages/Academic'));
 const CinematicIntro = lazy(() => import('./components/cinematic/CinematicIntro'));
+const SyncSkeletonOverlay = lazy(() => import('./components/cinematic/SyncSkeletonOverlay'));
 
 // Import Providers
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -146,7 +147,6 @@ function AppContent() {
     isLoggedIn &&
     interactiveLoginCount > dismissedLoginCount &&
     getCinematicIntroEnabled();
-  const showCinematic = previewActive || showLoginCinematic;
   const isCinematicSyncReady = previewActive
     ? previewSyncReady
     : syncedForLoginCount >= interactiveLoginCount;
@@ -367,11 +367,22 @@ function AppContent() {
         </Suspense>
       </Layout>
       <CookieConsentBanner />
-      {showCinematic && (
+      {previewActive && (
         <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[#050507]" />}>
           <CinematicIntro
-            key={previewActive ? 'preview' : `login-${interactiveLoginCount}`}
-            mode={previewActive ? 'preview' : 'login'}
+            key="preview"
+            mode="preview"
+            isSyncReady={isCinematicSyncReady}
+            lang={lang}
+            userName={profile?.name || rememberedAccount?.name || ''}
+            onComplete={handleCinematicComplete}
+          />
+        </Suspense>
+      )}
+      {!previewActive && showLoginCinematic && (
+        <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[var(--app-bg)]" />}>
+          <SyncSkeletonOverlay
+            key={`login-${interactiveLoginCount}`}
             isSyncReady={isCinematicSyncReady}
             lang={lang}
             userName={profile?.name || rememberedAccount?.name || ''}
