@@ -7,8 +7,6 @@ import { t } from './utils/i18n';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime } from './config/version';
 import { isKmutnbEmail } from './utils/accountMode';
 import { getActiveEmail } from './utils/storage';
-import { getCinematicIntroEnabled } from './utils/cinematicPrefs';
-import { primeSnapAudio } from './utils/snapAudio';
 
 // Lazy loaded pages
 const Home = lazy(() => import('./pages/Home'));
@@ -20,7 +18,6 @@ const Settings = lazy(() => import('./pages/Settings'));
 const ExamRoom = lazy(() => import('./pages/ExamRoom'));
 const Schedule = lazy(() => import('./pages/Schedule'));
 const Academic = lazy(() => import('./pages/Academic'));
-const CinematicIntro = lazy(() => import('./components/cinematic/CinematicIntro'));
 const SyncSkeletonOverlay = lazy(() => import('./components/cinematic/SyncSkeletonOverlay'));
 
 // Import Providers
@@ -93,44 +90,11 @@ function AppContent() {
   const { lang, toggleLang } = useSettings();
   const [failedLoginAvatar, setFailedLoginAvatar] = useState(null);
   const [dismissedLoginCount, setDismissedLoginCount] = useState(0);
-  const [previewActive, setPreviewActive] = useState(false);
-  const [previewSyncReady, setPreviewSyncReady] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
   }, []);
 
-  // Allow Settings page (or ?previewSnap=1 / ?previewSnap=hold URL query) to trigger a preview
-  useEffect(() => {
-    let previewTimer = null;
-    const handlePreview = ({ hold = false } = {}) => {
-      if (previewTimer) clearTimeout(previewTimer);
-      setPreviewActive(true);
-      setPreviewSyncReady(false);
-      if (!hold) {
-        previewTimer = setTimeout(() => {
-          setPreviewSyncReady(true);
-        }, 2250);
-      }
-    };
-    const handleEventPreview = () => handlePreview({ hold: false });
-    window.addEventListener('classroom_hub_preview_snap', handleEventPreview);
-
-    let initialUrlTimer = null;
-    const previewParam =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('previewSnap')
-        : null;
-    if (previewParam === '1' || previewParam === 'hold') {
-      initialUrlTimer = setTimeout(() => handlePreview({ hold: previewParam === 'hold' }), 40);
-    }
-
-    return () => {
-      if (previewTimer) clearTimeout(previewTimer);
-      if (initialUrlTimer) clearTimeout(initialUrlTimer);
-      window.removeEventListener('classroom_hub_preview_snap', handleEventPreview);
-    };
-  }, []);
 
   // Initialize Google Auth Client once on mount
   useEffect(() => {
@@ -138,28 +102,10 @@ function AppContent() {
     return cleanup;
   }, [initClient]);
 
-  const handleLoginWithAudio = (options) => {
-    primeSnapAudio();
-    login(options);
-  };
+  const handleLoginWithAudio = (options) => login(options);
 
-  const showLoginCinematic =
-    isLoggedIn &&
-    interactiveLoginCount > dismissedLoginCount &&
-    getCinematicIntroEnabled();
-  const isCinematicSyncReady = previewActive
-    ? previewSyncReady
-    : syncedForLoginCount >= interactiveLoginCount;
-
-  const handleCinematicComplete = () => {
-    if (previewActive) {
-      setPreviewActive(false);
-      setPreviewSyncReady(false);
-    }
-    if (interactiveLoginCount > dismissedLoginCount) {
-      setDismissedLoginCount(interactiveLoginCount);
-    }
-  };
+  const showLoginCinematic = isLoggedIn && interactiveLoginCount > dismissedLoginCount;
+  const handleCinematicComplete = () => setDismissedLoginCount(interactiveLoginCount);
 
   if (!isLoggedIn) {
     const accountEmail = rememberedAccount?.email || '';
@@ -318,18 +264,6 @@ function AppContent() {
         </div>
 
         <CookieConsentBanner />
-        {previewActive && (
-          <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[#07070c]" />}>
-            <CinematicIntro
-              key="preview-login-gate"
-              mode="preview"
-              isSyncReady={previewSyncReady}
-              lang={lang}
-              userName={accountName}
-              onComplete={handleCinematicComplete}
-            />
-          </Suspense>
-        )}
       </div>
     );
   }
@@ -367,23 +301,11 @@ function AppContent() {
         </Suspense>
       </Layout>
       <CookieConsentBanner />
-      {previewActive && (
-        <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[#050507]" />}>
-          <CinematicIntro
-            key="preview"
-            mode="preview"
-            isSyncReady={isCinematicSyncReady}
-            lang={lang}
-            userName={profile?.name || rememberedAccount?.name || ''}
-            onComplete={handleCinematicComplete}
-          />
-        </Suspense>
-      )}
-      {!previewActive && showLoginCinematic && (
+      {showLoginCinematic && (
         <Suspense fallback={<div className="fixed inset-0 z-[120] bg-[var(--app-bg)]" />}>
           <SyncSkeletonOverlay
             key={`login-${interactiveLoginCount}`}
-            isSyncReady={isCinematicSyncReady}
+            isSyncReady={syncedForLoginCount >= interactiveLoginCount}
             lang={lang}
             userName={profile?.name || rememberedAccount?.name || ''}
             onComplete={handleCinematicComplete}
