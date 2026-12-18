@@ -457,7 +457,7 @@ export const translations = {
     
     // Settings Page
     settingsTitle: 'โปรไฟล์ & ตั้งค่า',
-    settingsDesc: 'จัดการบัตรโปรไฟล์นักศึกษา ซิงก์ปฏิทิน Google และตั้งค่าแจ้งเตือน Discord อัตโนมัติ',
+    settingsDesc: 'จัดการบัตรโปรไฟล์นักศึกษาและซิงก์ปฏิทิน Google',
     profileSuccess: 'บันทึกข้อมูลโปรไฟล์แล้ว',
     profileSettingsHeader: 'ตั้งค่าโปรไฟล์นักศึกษา',
     avatarUrlLabel: 'ลิงก์รูปภาพประจำตัว (Avatar)',
