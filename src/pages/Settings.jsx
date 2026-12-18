@@ -31,8 +31,6 @@ import { resolveAccountContext } from '../utils/accountMode';
 import { computeAcademicSummary } from '../utils/academicUtils';
 import { exportAccountBackup, importAccountBackup, getStorageUsageReport } from '../utils/backupRestore';
 import { APP_VERSION, APP_COMMIT, formatAppBuildTime, forceCheckPwaUpdate } from '../config/version';
-import { getCinematicIntroEnabled, setCinematicIntroEnabled } from '../utils/cinematicPrefs';
-import { primeSnapAudio } from '../utils/snapAudio';
 import PageHeader from '../components/PageHeader';
 import KmutnbStudentCard from '../components/settings/KmutnbStudentCard';
 import DeveloperShowcase, { GithubMark } from '../components/settings/DeveloperShowcase';
@@ -130,7 +128,6 @@ export default function Settings() {
   const [backupFeedback, setBackupFeedback] = useState(null);
   const [showStorageBackup, setShowStorageBackup] = useState(false);
   const [examCacheTick, setExamCacheTick] = useState(0);
-  const [cinematicIntroEnabled, setCinematicIntroState] = useState(() => getCinematicIntroEnabled());
   const backupInputRef = useRef(null);
   const timersRef = useRef([]);
 
@@ -654,51 +651,6 @@ export default function Settings() {
                   </div>
                 </form>
 
-                {/* Cinematic 3D Gauntlet Post-Login Transition Preference */}
-                <div className="pt-5 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Sparkles size={15} strokeWidth={1.5} className="text-[#eab949] shrink-0" />
-                      <h3 className="text-sm font-medium text-[var(--text-heading)]">
-                        {isTh ? 'แอนิเมชันถุงมือ 3D หลังล็อกอิน (Crimson Gold Snap)' : '3D Gauntlet Snap Intro'}
-                      </h3>
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      {isTh
-                        ? 'แสดงฉากถุงมือเกราะ 3D ชาร์จพลังอัญมณีและดีดนิ้วสโลว์โมชันระหว่างรอซิงก์ข้อมูล'
-                        : 'Play the stylized 3D Crimson-Gold Gauntlet charge & slow-motion snap while syncing'}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto">
-                    <button
-                      type="button"
-                      data-testid="preview-cinematic-snap-btn"
-                      onClick={() => {
-                        primeSnapAudio();
-                        window.dispatchEvent(new CustomEvent('classroom_hub_preview_snap'));
-                      }}
-                      className="h-8 inline-flex items-center gap-1.5 rounded-lg border border-[#eab949]/35 bg-[#eab949]/10 hover:bg-[#eab949]/20 px-3 text-xs font-medium text-[#f5d27a] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <Play size={13} strokeWidth={1.75} />
-                      <span>{isTh ? 'ทดสอบเล่น' : 'Preview Snap'}</span>
-                    </button>
-
-                    <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs text-[var(--text-primary)]">
-                      <input
-                        type="checkbox"
-                        data-testid="toggle-cinematic-intro"
-                        checked={cinematicIntroEnabled}
-                        onChange={(e) => {
-                          const next = setCinematicIntroEnabled(e.target.checked);
-                          setCinematicIntroState(next);
-                        }}
-                        className="w-4 h-4 rounded accent-[#eab949] cursor-pointer"
-                      />
-                      <span>{isTh ? 'เปิดใช้งาน' : 'Enabled'}</span>
-                    </label>
-                  </div>
-                </div>
 
                 {/* Collapsible Local Storage Usage & Backup / Restore Ledger */}
                 {hasAccountSession && (
