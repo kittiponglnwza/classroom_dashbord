@@ -8,12 +8,12 @@ import EnergyEffects from './EnergyEffects';
 import { isMobileViewport } from '../../utils/cinematicPrefs';
 
 /**
- * PC-safe & iPad-safe 3D Stylized Crimson-Gold Gauntlet Scene.
+ * PC-safe & iPad-safe 3D Stylized Crimson-Gold Armored Hero & Gauntlet Scene.
  * Uses Three.js's synchronous RoomEnvironment (zero async HDR downloads, zero nested R3F portal
  * reconciler crashes, and zero dual-GPU postprocessing framebuffer failures on Windows laptops).
  */
-export default function GauntletScene({ timelineRef, onWebGLFailure }) {
-  const contactPosRef = useRef(new THREE.Vector3(-0.08, 0.09, 0.87));
+export default function GauntletScene({ timelineRef, onAssetReady, onWebGLFailure }) {
+  const contactPosRef = useRef(new THREE.Vector3(-0.16, 0.34, 0.32));
   const isMobile = useMemo(() => isMobileViewport(), []);
   const canvasElRef = useRef(null);
   const envCleanupRef = useRef(null);
@@ -44,9 +44,9 @@ export default function GauntletScene({ timelineRef, onWebGLFailure }) {
         alpha: false,
         powerPreference: 'default',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.22,
+        toneMappingExposure: 1.0,
       }}
-      camera={{ fov: 32, near: 0.1, far: 100, position: [0.68, -0.06, 4.15] }}
+      camera={{ fov: 34, near: 0.1, far: 100, position: [0.04, 0.27, 1.85] }}
       onCreated={({ gl, scene }) => {
         canvasElRef.current = gl.domElement;
         try {
@@ -61,28 +61,34 @@ export default function GauntletScene({ timelineRef, onWebGLFailure }) {
             rt.dispose();
           };
         } catch {
-          // Lighting still looks crisp via explicit studio spotlights if PMREM fails
+          // Studio directional lights below still illuminate cleanly if PMREM fails
         }
       }}
       className="block h-full w-full"
     >
       <color attach="background" args={['#07070c']} />
-      <fog attach="fog" args={['#07070c', 5.5, 16]} />
+      <fog attach="fog" args={['#07070c', 3.2, 10.5]} />
 
-      {/* Stylized Cel-Metallic Studio Lights (Warm Gold Key + Crimson Rim + Violet Back + Cool Fill) */}
-      <ambientLight intensity={0.42} color="#262033" />
+      {/* Stylized Cel-Metallic Studio Lights (Balanced Key + Crimson Rim + Cosmic Violet Back + Subtle Fill) */}
+      <ambientLight intensity={0.34} color="#241a32" />
       <spotLight
-        position={[3.0, 3.4, 3.8]}
-        angle={0.5}
-        penumbra={0.75}
-        intensity={34}
-        color="#ffe2a3"
+        position={[2.1, 2.6, 2.5]}
+        angle={0.55}
+        penumbra={0.8}
+        intensity={10.5}
+        color="#ffe6a8"
       />
-      <directionalLight position={[-3.4, 1.8, -2.2]} intensity={3.6} color="#e11d48" />
-      <directionalLight position={[-1.8, 3.2, -3.0]} intensity={2.4} color="#c084fc" />
-      <directionalLight position={[0.6, -2.6, 3.0]} intensity={1.5} color="#93c5fd" />
+      <directionalLight position={[-2.4, 1.2, -1.6]} intensity={3.6} color="#f43f5e" />
+      <directionalLight position={[1.4, 2.4, -2.2]} intensity={2.8} color="#c084fc" />
+      <directionalLight position={[-0.9, 0.5, 2.1]} intensity={1.1} color="#ffd984" />
+      <directionalLight position={[0.4, -1.8, 2.0]} intensity={0.9} color="#7dd3fc" />
 
-      <GoldenGauntlet timelineRef={timelineRef} contactPosRef={contactPosRef} />
+      <GoldenGauntlet
+        timelineRef={timelineRef}
+        contactPosRef={contactPosRef}
+        onAssetReady={onAssetReady}
+        onLoadError={onWebGLFailure}
+      />
       <CameraController timelineRef={timelineRef} contactPosRef={contactPosRef} />
       <EnergyEffects
         timelineRef={timelineRef}

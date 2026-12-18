@@ -187,8 +187,8 @@ export function useSnapTimeline({
         return;
       }
 
-      // Hold gently inside LOADING until hero-ready.webp finishes decoding (max 1.5s safety cap)
-      if (!isAssetReadyRef.current && wallWaitSec < 1.5) {
+      // Hold gently inside LOADING until crimson-hero.glb finishes loading (max 2.0s safety cap)
+      if (!isAssetReadyRef.current && wallWaitSec < 2.0) {
         wallWaitSec += dt;
         tl.elapsed = Math.min(T_LOADING_END * 0.85, tl.elapsed + dt * 0.25);
         tl.phase = SCENE_PHASES.LOADING;

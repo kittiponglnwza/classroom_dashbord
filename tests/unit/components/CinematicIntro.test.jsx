@@ -1,9 +1,15 @@
+import fs from 'node:fs';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import CinematicIntro from '../../../src/components/cinematic/CinematicIntro';
-import { createStylizedGauntlet, GAUNTLET_POSES } from '../../../src/components/cinematic/gauntletBuilder';
+import {
+  applyHeroPose,
+  buildCrimsonHeroFromGLTF,
+  GAUNTLET_POSES,
+} from '../../../src/components/cinematic/gauntletBuilder';
 import Settings from '../../../src/pages/Settings';
 import { AuthProvider } from '../../../src/contexts/AuthContext';
 import { SettingsProvider } from '../../../src/contexts/SettingsContext';
@@ -44,31 +50,52 @@ describe('Stylized 3D Crimson-Gold Gauntlet Slow-Motion Snap Intro', () => {
     disposeSnapAudio();
   });
 
-  it('builds the in-memory stylized 3D standing hero & gauntlet with 6 cosmic gems, exact pinch contact, and clean disposal', () => {
-    const rig = createStylizedGauntlet();
+  it('builds the sculpted 3D crimson-gold hero rig with 6 cosmic gems, exact pinch contact, wide head separation, and clean disposal', async () => {
+    const buf = fs.readFileSync('public/models/crimson-hero.glb');
+    const ab = new ArrayBuffer(buf.byteLength);
+    new Uint8Array(ab).set(buf);
+    const loader = new GLTFLoader();
+    const gltf = await new Promise((resolve, reject) => loader.parse(ab, '', resolve, reject));
+
+    const rig = buildCrimsonHeroFromGLTF(gltf.scene);
     expect(rig.root.name).toBe('GauntletRoot');
     expect(rig.gemMaterials).toHaveLength(6);
-    expect(rig.nodes.torso).toBeTruthy();
+    expect(rig.nodes.spine2).toBeTruthy();
     expect(rig.nodes.head).toBeTruthy();
     expect(rig.nodes.rightShoulder).toBeTruthy();
-    expect(rig.nodes.rightElbow).toBeTruthy();
-    expect(rig.nodes.thumbBase).toBeTruthy();
-    expect(rig.nodes.middleProx).toBeTruthy();
+    expect(rig.nodes.rightForeArm).toBeTruthy();
+    expect(rig.nodes.rightHand).toBeTruthy();
+    expect(rig.nodes.thumb1).toBeTruthy();
+    expect(rig.nodes.middle1).toBeTruthy();
     expect(rig.nodes.snapContact).toBeTruthy();
 
-    // Verify thumb and middle fingertips align closely in the charge pinch pose
+    // Verify thumb and middle fingertips press pad-to-pad (< 0.035m) in `charge` without blocking Head
     const thumbTip = rig.root.getObjectByName('Thumb_Tip');
     const middleTip = rig.root.getObjectByName('Middle_Tip');
     expect(thumbTip).toBeTruthy();
     expect(middleTip).toBeTruthy();
 
+    applyHeroPose(rig.nodes, GAUNTLET_POSES.charge, GAUNTLET_POSES.charge, 1);
     rig.root.updateMatrixWorld(true);
     const tPos = new THREE.Vector3();
     const mPos = new THREE.Vector3();
+    const headPos = new THREE.Vector3();
+    const handPos = new THREE.Vector3();
     thumbTip.getWorldPosition(tPos);
     middleTip.getWorldPosition(mPos);
-    expect(tPos.distanceTo(mPos)).toBeLessThan(0.22);
-    expect(GAUNTLET_POSES.snap.middleProx[0]).toBeGreaterThan(GAUNTLET_POSES.charge.middleProx[0]);
+    rig.nodes.head.getWorldPosition(headPos);
+    rig.nodes.rightHand.getWorldPosition(handPos);
+
+    expect(tPos.distanceTo(mPos)).toBeLessThan(0.035);
+    expect(headPos.x - handPos.x).toBeGreaterThan(0.3);
+
+    // Verify snap whips middle finger sharply away from thumb
+    applyHeroPose(rig.nodes, GAUNTLET_POSES.snap, GAUNTLET_POSES.snap, 1);
+    rig.root.updateMatrixWorld(true);
+    thumbTip.getWorldPosition(tPos);
+    middleTip.getWorldPosition(mPos);
+    expect(tPos.distanceTo(mPos)).toBeGreaterThan(0.065);
+    expect(GAUNTLET_POSES.snap.middle1[2]).toBeGreaterThan(GAUNTLET_POSES.charge.middle1[2]);
 
     expect(() => rig.dispose()).not.toThrow();
   });

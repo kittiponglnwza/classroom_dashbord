@@ -314,7 +314,7 @@ describe('Exam Source Reconciliation (SciBase Primary + Reg Fallback + Midterm/F
       await waitFor(() => {
         expect(screen.getByText('STRUCTURED PROGRAMMING')).toBeInTheDocument();
       });
-      expect(screen.getByText('78-621 (Bldg. 78)')).toBeInTheDocument();
+      expect(screen.getByText('78-621')).toBeInTheDocument();
       expect(screen.getByText('Official Seat')).toBeInTheDocument();
       expect(screen.queryByText('Structured Programming (Final)')).not.toBeInTheDocument();
 
@@ -323,11 +323,7 @@ describe('Exam Source Reconciliation (SciBase Primary + Reg Fallback + Midterm/F
       expect(screen.getByText('Structured Programming (Final)')).toBeInTheDocument();
       expect(screen.getByText('Reg · Room TBA')).toBeInTheDocument();
       expect(screen.queryByText('STRUCTURED PROGRAMMING')).not.toBeInTheDocument();
-
-      // 4. Switch to All tab -> shows both!
-      fireEvent.click(screen.getByRole('tab', { name: /All/i }));
-      expect(screen.getByText('STRUCTURED PROGRAMMING')).toBeInTheDocument();
-      expect(screen.getByText('Structured Programming (Final)')).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: /All/i })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
